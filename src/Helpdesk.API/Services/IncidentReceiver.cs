@@ -109,8 +109,8 @@ public sealed class IncidentReceiver(HelpdeskDbContext db, IIncidentReceiverAuth
             dto.LinkedAssetIds, dto.Attachments, IncidentReceiverContract.DueDateUtc(dto.DueDate), dto.Impact,
             approved.Customer.Email, cc, dto.AssignedToId) { SuppressUnassignedSupportNotification = groupId != null }, ct);
         if (groupId != null)
-            TicketQueueAssignment.Stage(db, created, groupId, created.AssignedToId,
-                $"source:{approved.Source.SourceNamespaceId:D}", null, time.GetUtcNow().UtcDateTime);
+            await TicketQueueAssignment.StageAsync(db, created, groupId, created.AssignedToId,
+                $"source:{approved.Source.SourceNamespaceId:D}", null, time.GetUtcNow().UtcDateTime, ct);
         db.IncidentCategoryLinks.AddRange(categories.Select(id => new IncidentCategoryLink
             { IncidentId = created.Id, TicketCategoryId = id }));
         await db.SaveChangesAsync(ct);

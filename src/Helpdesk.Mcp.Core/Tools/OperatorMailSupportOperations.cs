@@ -348,7 +348,8 @@ internal sealed record OperatorEmailTemplateSampleContext
 internal sealed record OperatorSupportGroupQuery([property: MaxLength(200)] string? OwningOrganizationId = null);
 internal sealed record OperatorSupportOrganizationQuery([property: MaxLength(200)] string? CustomerOrganizationId = null);
 internal sealed record OperatorSupportPreference(SupportNotificationEventType EventType, SupportNotificationChannel Channel, bool IsEnabled);
-internal sealed record OperatorSupportRecipientQuery([property: Required] SupportNotificationEventType EventType);
+internal sealed record OperatorSupportRecipientQuery([property: Required] SupportNotificationEventType EventType,
+    string? SupportGroupId = null, TicketType? TicketType = null, string? TicketId = null);
 internal sealed record OperatorPauseSla([property: Required, MaxLength(200)] string Reason);
 internal sealed record OperatorSlaComplianceQuery(
     [property: Required] DateTimeOffset FromUtc, [property: Required] DateTimeOffset ToUtc,

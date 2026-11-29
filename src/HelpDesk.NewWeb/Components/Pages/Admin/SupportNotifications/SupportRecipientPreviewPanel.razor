@@ -20,7 +20,7 @@
     else if (Preview is null || Preview.Recipients.Count == 0)
     {
         <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Dense="true">
-            No recipients are currently configured for this event.
+            @(Preview?.ReasonCode is { } code ? SupportNotificationLabels.Reason(code) : "No recipients are currently configured for this event.")
         </MudAlert>
     }
     else
@@ -78,6 +78,28 @@
                 </MudTable>
             </MudExpansionPanel>
         </MudExpansionPanels>
+    }
+    @if (!Loading && Preview is not null)
+    {
+        @foreach (var issue in Preview.ConfigurationIssues)
+        {
+            <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Dense="true" Class="mt-2">
+                @SupportNotificationLabels.Reason(issue)
+            </MudAlert>
+        }
+        @if (Preview.Exclusions.Count > 0)
+        {
+            <MudExpansionPanels Class="mt-3">
+                <MudExpansionPanel Text="@($"Excluded members ({Preview.Exclusions.Count})")">
+                    <ul class="mb-0">
+                        @foreach (var item in Preview.Exclusions)
+                        {
+                            <li><strong>@(item.UserName ?? item.UserId)</strong> · @SupportNotificationLabels.Reason(item.ReasonCode)</li>
+                        }
+                    </ul>
+                </MudExpansionPanel>
+            </MudExpansionPanels>
+        }
     }
 </MudPaper>
 

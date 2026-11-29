@@ -12,10 +12,13 @@ public static class TicketQueueAssignment
         Routes(db).Where(route => route.OrganizationId == organizationId).Select(route => route.Group);
 
     internal static IQueryable<QueueRoute> Routes(HelpdeskDbContext db) =>
+        ConfiguredRoutes(db).Where(route => route.Group.IsEnabled);
+
+    internal static IQueryable<QueueRoute> ConfiguredRoutes(HelpdeskDbContext db) =>
         from queue in db.SupportGroups
         join owner in db.Organizations on queue.OwningOrganizationId equals owner.Id
         from customer in db.Organizations
-        where queue.IsEnabled && owner.IsEnabled && customer.IsEnabled &&
+        where owner.IsEnabled && customer.IsEnabled &&
               (customer.Id == owner.Id || (customer.ItSupportOrganizationId == owner.Id &&
                   db.OrganizationSupportCoverages.Any(coverage => coverage.IsEnabled &&
                       coverage.CustomerOrganizationId == customer.Id && coverage.ProviderOrganizationId == owner.Id &&
@@ -30,19 +33,20 @@ public static class TicketQueueAssignment
 
     // Callers authorize the ticket, destination and assignee before staging.
     // The caller commits the ticket and transition in the same unit of work.
-    public static void Stage(
+    public static async Task StageAsync(
         HelpdeskDbContext db, Ticket ticket, string? supportGroupId, string? assigneeId, string actorId, string? reason,
-        DateTime occurredUtc)
+        DateTime occurredUtc, CancellationToken ct)
     {
         if (ticket.OrganizationId is not { } organizationId)
             throw new InvalidOperationException("Queue assignment requires a ticket organization.");
 
         var previousGroupId = ticket.AssignedSupportGroupId;
         var previousAssigneeId = ticket.AssignedToId;
+        TicketQueueTransition? transition = null;
         if (previousGroupId != supportGroupId)
         {
             var version = checked(ticket.QueueAssignmentVersion + 1);
-            var transition = new TicketQueueTransition
+            transition = new TicketQueueTransition
             {
                 TicketId = ticket.Id,
                 TicketType = ticket switch
@@ -60,7 +64,8 @@ public static class TicketQueueAssignment
                 AssignedToId = assigneeId,
                 ActorId = actorId,
                 Reason = reason,
-                OccurredUtc = occurredUtc
+                OccurredUtc = occurredUtc,
+                NotificationResolutionCode = supportGroupId == null ? "MainQueue" : null
             };
             db.TicketQueueTransitions.Add(transition);
             if (supportGroupId != null)
@@ -80,6 +85,9 @@ public static class TicketQueueAssignment
         if (ticket is Change change)
             change.ImplementorUserId = assigneeId;
         if (previousGroupId != supportGroupId || previousAssigneeId != assigneeId)
+        {
             ticket.UpdatedAt = occurredUtc;
+            await QueueAssignmentTimeline.StageAsync(db, ticket.Id, transition, previousAssigneeId, assigneeId, actorId, occurredUtc, ct);
+        }
     }
 }

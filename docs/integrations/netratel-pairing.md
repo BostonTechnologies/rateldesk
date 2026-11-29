@@ -71,9 +71,10 @@ Existing incidents, receipts, Flow runs and task history remain intact.
 1. Create the destination support groups and grant their active members
    permission to read incidents for the customer. Configure enabled coverage
    for the customer's current IT support organization.
-2. Enable the **Ticket assigned to support group** email rule for each
-   destination that should receive alerts. Confirm mailbox configuration and
-   the Web origin used in authenticated ticket links.
+2. Check **Assignment email** in Support Groups. New groups generate the
+   assignment rule automatically. Edit an existing group to enable it and
+   confirm the resulting customer rule in **Notification rules**. Confirm the
+   sender mailbox and the Web origin used in authenticated ticket links.
 3. From an instance administrator session, read the paired source namespace's
    queue allowlist and current revision, then approve the destinations.
 4. After the compatible RatelDesk receiver and NetRatel writer are published,
@@ -82,7 +83,9 @@ Existing incidents, receipts, Flow runs and task history remain intact.
    signing in. For a deployed legacy writer, create the incident in Main Queue
    and move it from the RatelDesk workspace.
 
-Use the existing support delivery history and mailbox outbox to review outcomes.
+Use [Support Routing diagnostics](../deployment/admin-workspaces.md#support-routing)
+to preview recipients and find the actual assignment, provider result and
+per-recipient outcome.
 An empty queue lookup can indicate missing current coverage, a disabled group
 or an unapproved source destination. [Queue routing contract](../contracts/rateldesk-incident-create.v3.md)
 

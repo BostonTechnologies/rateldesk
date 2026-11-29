@@ -226,7 +226,7 @@ public static class WorkLogEndpoints
                     while (reader.TryRead(out var evt))
                     {
                         if (!await RefreshScopeAsync()) return;
-                        if (!TicketTimelineAccess.Includes(evt.EventType, canReadInternalNotes, restricted))
+                        if (!TicketTimelineAccess.Includes(evt, canReadInternalNotes, restricted))
                         {
                             continue;
                         }

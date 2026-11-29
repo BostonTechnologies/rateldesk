@@ -1,6 +1,7 @@
 using Helpdesk.Shared.Models;
 using Helpdesk.Shared.Services;
 using Helpdesk.Infrastructure.Persistence;
+using Helpdesk.Infrastructure.Persistence.Entities;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -37,12 +38,39 @@ internal static class PublishedCampaignSeedModel
 
     public static void OmitTicketQueueAssignment(ModelBuilder builder)
     {
+        OmitAssignmentNotifications(builder);
         var ticket = builder.Entity<Ticket>();
         var queueForeignKey = ticket.Metadata.GetForeignKeys().Single(
             key => key.PrincipalEntityType.ClrType == typeof(SupportGroup));
         ticket.Metadata.RemoveForeignKey(queueForeignKey);
         ticket.Ignore(entity => entity.AssignedSupportGroupId);
         ticket.Ignore(entity => entity.QueueAssignmentVersion);
+    }
+
+    public static void OmitAssignmentNotifications(ModelBuilder builder)
+    {
+        builder.Entity<SupportGroup>().Ignore(group => group.NotifyMembersOnAssignment);
+        builder.Entity<SupportNotificationSubscription>().Ignore(rule => rule.IsAssignmentOverride)
+            .Ignore(rule => rule.IsAssignmentRuleDeleted);
+        builder.Entity<TicketTimelineEvent>().Ignore(item => item.QueueTransitionId).Ignore(item => item.GroupEmailOutcome);
+        builder.Entity<TicketQueueTransition>().Ignore(transition => transition.NotificationResolutionCode);
+    }
+}
+
+internal sealed class Beta12SupportNotificationContext(HelpdeskDbContext current) : HelpdeskDbContext(
+    (DbContextOptions<HelpdeskDbContext>)current.GetService<IDbContextOptions>(), new AdminTenantContext(), new HttpContextAccessor())
+{
+    protected override void OnModelCreating(ModelBuilder builder)
+    {
+        base.OnModelCreating(builder);
+        PublishedCampaignSeedModel.OmitAssignmentNotifications(builder);
+    }
+
+    private sealed class AdminTenantContext : ITenantContext
+    {
+        public string? TenantId => null;
+        public string? UserId => null;
+        public bool IsHelpdeskAdmin => true;
     }
 }
 

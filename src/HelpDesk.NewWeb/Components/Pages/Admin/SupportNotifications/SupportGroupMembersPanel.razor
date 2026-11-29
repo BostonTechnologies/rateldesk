@@ -52,6 +52,7 @@
             <MudTh>Owner</MudTh>
             <MudTh>Description</MudTh>
             <MudTh>Enabled</MudTh>
+            <MudTh>Assignment email</MudTh>
             <MudTh class="text-end">Actions</MudTh>
         </HeaderContent>
         <RowTemplate>
@@ -65,6 +66,7 @@
                     @(context.IsEnabled ? "Enabled" : "Disabled")
                 </MudChip>
             </MudTd>
+            <MudTd DataLabel="Assignment email">@AssignmentEmailStatus(context)</MudTd>
             <MudTd Class="text-end">
                 <MudStack Row="true" Justify="Justify.FlexEnd" Spacing="1">
                     <WorkspaceAction OnClick="@(() => RunActionAsync(() => OpenEditGroupDialogAsync(context)))" Label="Edit" Icon="@Icons.Material.Outlined.Edit" />
@@ -129,7 +131,8 @@
                 OwningOrganizationId = model.OwningOrganizationId,
                 Name = model.Name,
                 Description = model.Description,
-                IsEnabled = model.IsEnabled
+                IsEnabled = model.IsEnabled,
+                NotifyMembersOnAssignment = model.NotifyMembersOnAssignment ?? true
             });
             Snackbar.Add("Support group created.", Severity.Success);
             await OnChanged.InvokeAsync();
@@ -164,7 +167,8 @@
                 OwningOrganizationId = model.OwningOrganizationId,
                 Name = model.Name,
                 Description = model.Description,
-                IsEnabled = model.IsEnabled
+                IsEnabled = model.IsEnabled,
+                NotifyMembersOnAssignment = model.NotifyMembersOnAssignment
             });
             Snackbar.Add("Support group saved.", Severity.Success);
             await OnChanged.InvokeAsync();
@@ -211,6 +215,12 @@
             Snackbar.Add(ex.Message, Severity.Error);
         }
     }
+
+    private static string AssignmentEmailStatus(SupportGroupDto group) =>
+        group.AssignmentNotificationsActive ? "On"
+        : group.NotifyMembersOnAssignment && !group.IsEnabled ? "Group disabled"
+        : group.NotifyMembersOnAssignment ? "No active route"
+        : group.HasAssignmentNotificationRule ? "Off" : "No rule";
 
     private async Task DeleteGroupAsync(SupportGroupDto group)
     {

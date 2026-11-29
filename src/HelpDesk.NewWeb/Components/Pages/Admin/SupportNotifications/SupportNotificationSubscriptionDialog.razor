@@ -12,17 +12,23 @@
     </TitleContent>
     <DialogContent>
         <MudForm @ref="form" Model="model" Class="mt-2">
-            <MudSelect T="SupportNotificationEventType" @bind-Value="model.EventType" Label="Event" Dense="true">
-                <MudSelectItem Value="SupportNotificationEventType.TicketCreatedUnassigned">@SupportNotificationLabels.Event(SupportNotificationEventType.TicketCreatedUnassigned)</MudSelectItem>
+            <MudSelect T="SupportNotificationEventType" Value="@model.EventType" ValueChanged="OnEventChanged" Label="Event" Dense="true" Disabled="@(AssignmentOnly || Subscription is not null)">
+                @if (!AssignmentOnly)
+                {
+                    <MudSelectItem Value="SupportNotificationEventType.TicketCreatedUnassigned">@SupportNotificationLabels.Event(SupportNotificationEventType.TicketCreatedUnassigned)</MudSelectItem>
+                }
                 <MudSelectItem Value="SupportNotificationEventType.TicketAssignedToSupportGroup">@SupportNotificationLabels.Event(SupportNotificationEventType.TicketAssignedToSupportGroup)</MudSelectItem>
                 @if (Subscription?.EventType == SupportNotificationEventType.TicketAssigned)
                 {
                     <MudSelectItem Value="SupportNotificationEventType.TicketAssigned">@SupportNotificationLabels.Event(SupportNotificationEventType.TicketAssigned)</MudSelectItem>
                 }
             </MudSelect>
-            <MudSelect T="SupportNotificationRecipientType" Value="@model.RecipientType" ValueChanged="OnRecipientTypeChanged" Label="Recipient type" Dense="true">
+            <MudSelect T="SupportNotificationRecipientType" Value="@model.RecipientType" ValueChanged="OnRecipientTypeChanged" Label="Recipient type" Dense="true" Disabled="@IsAssignment">
                 <MudSelectItem Value="SupportNotificationRecipientType.SupportGroup">@SupportNotificationLabels.RecipientType(SupportNotificationRecipientType.SupportGroup)</MudSelectItem>
-                <MudSelectItem Value="SupportNotificationRecipientType.User">@SupportNotificationLabels.RecipientType(SupportNotificationRecipientType.User)</MudSelectItem>
+                @if (!IsAssignment)
+                {
+                    <MudSelectItem Value="SupportNotificationRecipientType.User">@SupportNotificationLabels.RecipientType(SupportNotificationRecipientType.User)</MudSelectItem>
+                }
             </MudSelect>
             @if (model.RecipientType == SupportNotificationRecipientType.User)
             {
@@ -35,7 +41,7 @@
             }
             else
             {
-                <MudSelect T="string" @bind-Value="model.RecipientId" Label="Support group" Required="true" Dense="true">
+                <MudSelect T="string" @bind-Value="model.RecipientId" Label="Support group" Required="true" Dense="true" Disabled="@(IsAssignment && Subscription is not null)">
                     @foreach (var group in SupportGroups.OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase))
                     {
                         <MudSelectItem T="string" Value="@group.Id">@group.Name</MudSelectItem>
@@ -60,21 +66,30 @@
     [Parameter] public string? CustomerOrganizationId { get; set; }
     [Parameter] public List<SupportGroupDto> SupportGroups { get; set; } = new();
     [Parameter] public List<UserDto> Users { get; set; } = new();
+    [Parameter] public bool AssignmentOnly { get; set; }
 
     private MudForm form = default!;
     private SubscriptionFormModel model = new();
+    private bool IsAssignment => model.EventType == SupportNotificationEventType.TicketAssignedToSupportGroup;
 
     protected override void OnInitialized()
     {
         model = new SubscriptionFormModel
         {
             CustomerOrganizationId = Subscription?.CustomerOrganizationId ?? CustomerOrganizationId ?? string.Empty,
-            EventType = Subscription?.EventType ?? SupportNotificationEventType.TicketCreatedUnassigned,
+            EventType = Subscription?.EventType ?? (AssignmentOnly ? SupportNotificationEventType.TicketAssignedToSupportGroup : SupportNotificationEventType.TicketCreatedUnassigned),
             RecipientType = Subscription?.RecipientType ?? SupportNotificationRecipientType.SupportGroup,
             RecipientId = Subscription?.RecipientId ?? SupportGroups.OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase).FirstOrDefault()?.Id ?? string.Empty,
             Channel = SupportNotificationChannel.Email,
             IsEnabled = Subscription?.IsEnabled ?? true
         };
+    }
+
+    private void OnEventChanged(SupportNotificationEventType value)
+    {
+        model.EventType = value;
+        if (IsAssignment && model.RecipientType != SupportNotificationRecipientType.SupportGroup)
+            OnRecipientTypeChanged(SupportNotificationRecipientType.SupportGroup);
     }
 
     private void OnRecipientTypeChanged(SupportNotificationRecipientType recipientType)

@@ -398,12 +398,14 @@ public sealed class RequestLiveProgressTests(ITestOutputHelper output)
             builder.Services.AddAuthorization(options =>
             {
                 foreach (var name in new[] { "RequestAccess", "RequestManager", "SelfService.User" }) options.AddPolicy(name, policy => policy.RequireAuthenticatedUser());
+                options.AddPolicy("HelpdeskAdmin", policy => policy.RequireRole("HelpdeskAdmin"));
             });
             configureServices?.Invoke(builder.Services);
             var api = builder.Build();
             api.UseAuthentication(); api.UseAuthorization();
             api.MapRequestEndpoints(); api.MapSelfServiceMyRequestsEndpoints(); api.MapRequestWorkflowTimelineEndpoints();
             api.MapSupportGroupEndpoints(); api.MapSupportGroupMemberEndpoints(); api.MapOrganizationSupportCoverageEndpoints();
+            api.MapSupportNotificationSubscriptionEndpoints();
             api.MapGet("/api/v1/categories", () => Array.Empty<TicketCategoryDto>());
             api.MapGet("/api/v1/ticketing/assignees", () => Array.Empty<UserDto>());
             api.MapGet("/test/sign-in/{id}", async (string id, HttpContext context, RatelDeskIdentityDbContext identity) =>

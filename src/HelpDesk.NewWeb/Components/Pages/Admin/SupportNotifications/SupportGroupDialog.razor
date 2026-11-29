@@ -22,6 +22,8 @@
             <MudTextField @bind-Value="model.Name" Label="Name" Required="true" />
             <MudTextField @bind-Value="model.Description" Label="Description" Lines="2" />
             <MudSwitch T="bool" @bind-Value="model.IsEnabled" Label="Enabled" />
+            <MudSwitch T="bool" Value="@notifyMembers" ValueChanged="ChangeNotificationPolicy"
+                       Label="Notify group members by email when a ticket is assigned to this group." />
         </MudForm>
     </DialogContent>
     <DialogActions>
@@ -39,9 +41,11 @@
 
     private MudForm form = default!;
     private SupportGroupFormModel model = new();
+    private bool notifyMembers;
 
     protected override void OnInitialized()
     {
+        notifyMembers = Group?.NotifyMembersOnAssignment ?? true;
         model = new SupportGroupFormModel
         {
             OwningOrganizationId = Group?.OwningOrganizationId
@@ -50,8 +54,15 @@
                 ?? string.Empty,
             Name = Group?.Name ?? string.Empty,
             Description = Group?.Description,
-            IsEnabled = Group?.IsEnabled ?? true
+            IsEnabled = Group?.IsEnabled ?? true,
+            NotifyMembersOnAssignment = Group is null ? true : null
         };
+    }
+
+    private void ChangeNotificationPolicy(bool value)
+    {
+        notifyMembers = value;
+        model.NotifyMembersOnAssignment = value;
     }
 
     private async Task Submit()
@@ -73,5 +84,6 @@
         [Required] public string Name { get; set; } = string.Empty;
         public string? Description { get; set; }
         public bool IsEnabled { get; set; } = true;
+        public bool? NotifyMembersOnAssignment { get; set; }
     }
 }

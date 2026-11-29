@@ -77,6 +77,9 @@ public sealed class MailboxOutboxDispatcher(IServiceScopeFactory scopes, ILogger
             if (claim.Kind == MailboxEffectKind.SelfServiceSubmission)
                 return await store.CompleteSelfServiceSubmissionAsync(claim,
                     services.GetRequiredService<SelfServiceSubmissionEffectHandler>(), timeout.Token);
+            if (claim.Kind == MailboxEffectKind.SupportGroupAssignment)
+                return await store.CompleteSupportGroupAssignmentAsync(claim,
+                    services.GetRequiredService<TicketQueueNotificationProcessor>(), timeout.Token);
             var result = await DispatchAsync(claim, services, timeout.Token);
             submission = result;
             succeeded = result.Status is "Accepted by provider" or "Suppressed";
@@ -96,7 +99,7 @@ public sealed class MailboxOutboxDispatcher(IServiceScopeFactory scopes, ILogger
         }
         catch (Exception error)
         {
-            if (claim.Kind == MailboxEffectKind.SelfServiceSubmission)
+            if (claim.Kind is MailboxEffectKind.SelfServiceSubmission or MailboxEffectKind.SupportGroupAssignment)
                 services.GetRequiredService<HelpdeskDbContext>().ChangeTracker.Clear();
             succeeded = false;
             requiresReview = claim.Kind == MailboxEffectKind.Email;
@@ -146,10 +149,6 @@ public sealed class MailboxOutboxDispatcher(IServiceScopeFactory scopes, ILogger
                 services.GetRequiredService<INotificationEventBus>().Publish(
                     MailboxOutboxStore.Deserialize<NotificationDto>(effect.Payload));
                 return new("Accepted by provider");
-            case MailboxEffectKind.SupportGroupAssignment:
-                await services.GetRequiredService<TicketQueueNotificationProcessor>().DispatchAssignmentAsync(
-                    MailboxOutboxStore.Deserialize<string>(effect.Payload), ct);
-                return new("Accepted by provider");
             case MailboxEffectKind.Timeline:
                 var timeline = MailboxOutboxStore.Deserialize<TicketTimelineEventDto>(effect.Payload);
                 // Another replica may have delivered an email before its queued Pending
@@ -164,7 +163,15 @@ public sealed class MailboxOutboxDispatcher(IServiceScopeFactory scopes, ILogger
                         timeline.MessageText = current.MessageText;
                         timeline.RetryCount = current.RetryCount;
                         timeline.IsRetryable = current.IsRetryable;
+                        timeline.QueueTransitionId = current.QueueTransitionId;
                     }
+                }
+                else if (timeline.EventType == TimelineEventType.SupportGroupAssignmentEmail)
+                {
+                    var current = await services.GetRequiredService<HelpdeskDbContext>().TicketTimelineEvents.AsNoTracking()
+                        .SingleOrDefaultAsync(row => row.Id == timeline.Id, ct);
+                    if (current is null) return new("Suppressed");
+                    timeline = TicketTimelineProjection.ToDto(current);
                 }
                 else if (timeline.EventType is TimelineEventType.Worklog or TimelineEventType.InternalNote)
                 {

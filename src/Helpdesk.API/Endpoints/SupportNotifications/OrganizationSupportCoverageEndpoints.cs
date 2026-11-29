@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Helpdesk.API.Endpoints.Ticketing;
 using Helpdesk.Application.Services.SupportNotifications;
 using Helpdesk.Infrastructure.Persistence;
+using Helpdesk.Infrastructure.Ticketing;
 using Helpdesk.Shared.Auth;
 using Helpdesk.Shared.DTOs.SupportNotifications;
 using Helpdesk.Shared.Enums;
@@ -60,6 +61,8 @@ public static class OrganizationSupportCoverageEndpoints
             db.OrganizationSupportCoverages.Add(created);
             SupportGroupEndpoints.RecordChange(db, actor, created.Id, "Created support coverage.");
             await db.SaveChangesAsync(ct);
+            await AssignmentNotificationRules.EnsureCoveredRuleAsync(db, created.SupportGroupId, created.CustomerOrganizationId, ct);
+            await db.SaveChangesAsync(ct);
             return Results.Created($"/api/v1/support/coverage/{created.Id}", ToDto(created));
         });
 
@@ -97,6 +100,8 @@ public static class OrganizationSupportCoverageEndpoints
             existing.UpdatedUtc = DateTimeOffset.UtcNow;
             SupportGroupEndpoints.RecordChange(db, actor, id, "Updated support coverage.");
             await db.SaveChangesAsync(ct);
+            await AssignmentNotificationRules.EnsureCoveredRuleAsync(db, existing.SupportGroupId, existing.CustomerOrganizationId, ct);
+            await db.SaveChangesAsync(ct);
             return Results.Ok(ToDto(existing));
         });
 
@@ -126,9 +131,15 @@ public static class OrganizationSupportCoverageEndpoints
         app.MapGet("/api/v1/support/organizations/{organizationId}/recipient-preview", async (
             string organizationId,
             [FromQuery] SupportNotificationEventType eventType,
+            [FromQuery] string? supportGroupId,
+            [FromQuery] TicketType? ticketType,
+            [FromQuery] string? ticketId,
+            HttpContext context,
             [FromServices] ISupportNotificationRecipientResolver resolver,
             CancellationToken ct) =>
         {
+            if (eventType == SupportNotificationEventType.TicketAssignedToSupportGroup)
+                return await GroupAssignmentDiagnostics.PreviewAsync(context, organizationId, supportGroupId, ticketType, ticketId, ct);
             var recipients = await resolver.ResolveOrganizationEventRecipientsAsync(
                 organizationId,
                 eventType,
@@ -139,18 +150,15 @@ public static class OrganizationSupportCoverageEndpoints
                 CustomerOrganizationId = organizationId,
                 EventType = eventType,
                 Channel = SupportNotificationChannel.Email,
-                Recipients = recipients.Select(x => new SupportNotificationRecipientDto
-                {
-                    UserId = x.UserId,
-                    UserName = x.UserName,
-                    Email = x.Email,
-                    SupportGroupId = x.SupportGroupId,
-                    SupportGroupName = x.SupportGroupName
-                }).ToList()
+                Recipients = recipients.Select(GroupAssignmentDiagnostics.ToDto).ToList()
             });
         })
         .WithTags("Support Coverage")
         .RequireAuthorization("HelpdeskAdmin");
+
+        app.MapGet("/api/v1/support/group-assignment-notifications", GroupAssignmentDiagnostics.RecentAsync)
+            .WithTags("Support Coverage")
+            .RequireAuthorization("HelpdeskAdmin");
     }
 
     private static bool CanManageCoverage(CurrentUserAccessProfile access, ClaimsPrincipal actor, string? customerId, string? providerId) =>
@@ -183,7 +191,8 @@ public static class OrganizationSupportCoverageEndpoints
             group.OwningOrganizationId == providerId &&
             db.Organizations.Any(organization => organization.Id == providerId && organization.IsEnabled) &&
             db.Organizations.Any(organization => organization.Id == customerId && organization.IsEnabled &&
-                (access.IsHelpdeskAdmin || customerId == providerId || organization.ItSupportOrganizationId == providerId)), ct);
+                (!activating || customerId == providerId || organization.ItSupportOrganizationId == providerId ||
+                    (access.IsHelpdeskAdmin && group.NotifyMembersOnAssignment != true))), ct);
         if (!valid) return Results.BadRequest("Choose enabled organizations with an authorized support relationship and a group owned by the provider.");
         if (activating && !access.IsHelpdeskAdmin && await db.SupportGroupMembers.AnyAsync(member =>
             member.SupportGroupId == groupId && member.UserId == access.DomainUserId && member.IsEnabled, ct)) return Results.Forbid();

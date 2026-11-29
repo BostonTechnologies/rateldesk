@@ -419,7 +419,7 @@ public static class IncidentEndpoints
                 dto.AssignedToId) { SuppressUnassignedSupportNotification = groupId != null };
             var created = await sender.Send(command);
             if (groupId != null && queueActor != null)
-                TicketQueueAssignment.Stage(db, created, groupId, created.AssignedToId?.Trim(), queueActor, null, DateTime.UtcNow);
+                await TicketQueueAssignment.StageAsync(db, created, groupId, created.AssignedToId?.Trim(), queueActor, null, DateTime.UtcNow, token);
 
             if (categoryIds.Count > 0)
             {

@@ -20,6 +20,8 @@ public class TicketTimelineEvent
     public string? MessageHtml { get; set; }
 
     public string? MessageText { get; set; }
+    public string? QueueTransitionId { get; set; }
+    public SupportGroupEmailOutcome? GroupEmailOutcome { get; set; }
 
     /// <summary>The canonical worklog recorded with this event, when known.</summary>
     public string? WorkLogId { get; set; }

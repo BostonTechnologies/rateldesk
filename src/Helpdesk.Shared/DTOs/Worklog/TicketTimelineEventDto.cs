@@ -12,6 +12,9 @@ public class TicketTimelineEventDto
     public TimelineEventType EventType { get; set; }
     public string? MessageHtml { get; set; }
     public string? MessageText { get; set; }
+    public string? QueueTransitionId { get; set; }
+    public SupportGroupEmailOutcome? GroupEmailOutcome { get; set; }
+    public DateTimeOffset? GroupEmailUpdatedUtc { get; set; }
     public string? Message
     {
         get => MessageText;

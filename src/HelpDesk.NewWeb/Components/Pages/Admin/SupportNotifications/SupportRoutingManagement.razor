@@ -39,6 +39,12 @@
             @loadError
         </MudAlert>
     }
+    @if (ruleRefreshError is not null)
+    {
+        <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Dense="true" Class="mb-4">
+            @ruleRefreshError
+        </MudAlert>
+    }
 
     <MudPaper Elevation="0" Class="pa-2 mb-2">
         <MudGrid Spacing="3" AlignItems="Center">
@@ -53,13 +59,14 @@
                     <MudText Typo="Typo.body2" Class="text-secondary">Provider/MSP: @ProviderOrganizationName</MudText>
                 }
             </MudItem>
-            @if (access?.IsHelpdeskAdmin == true)
-            {
             <MudItem xs="12">
                 <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="2">
+                    @if (access?.IsHelpdeskAdmin == true)
+                    {
                     <MudChip T="string" Color="Color.Info" Variant="Variant.Outlined" Icon="@Icons.Material.Filled.People">
                         @ActiveRecipientsCount active recipient@(ActiveRecipientsCount == 1 ? string.Empty : "s")
                     </MudChip>
+                    }
                     <MudChip T="string" Color="Color.Primary" Variant="Variant.Outlined" Icon="@Icons.Material.Filled.Route">
                         @ActiveCoverageCount active coverage route@(ActiveCoverageCount == 1 ? string.Empty : "s")
                     </MudChip>
@@ -68,7 +75,6 @@
                     </MudChip>
                 </MudStack>
             </MudItem>
-            }
         </MudGrid>
     </MudPaper>
 
@@ -98,10 +104,11 @@
                 {
                 <SupportNotificationSubscriptionsPanel @key="selectedOrganizationId" BusyChanged="OnEditingChanged" SelectedOrganizationId="selectedOrganizationId"
                                                        Rows="subscriptionRows"
-                                                       Organizations="organizations"
                                                        SupportGroups="supportGroups"
+                                                       EligibleGroups="EligibleRuleGroups"
                                                        Users="users"
-                                                       OnChanged="ReloadRoutingDataAsync" />
+                                                       Loading="loading"
+                                                       ReconcileAsync="ReconcileRuleAsync" />
                 }
             </MudStack>
         </MudTabPanel>
@@ -121,11 +128,17 @@
                                                   Rows="coverageRows" Organizations="organizations" SupportGroups="coverageGroups"
                                                   OrganizationSearchUrl="@OrganizationSearchUrl" OnChanged="ReloadRoutingDataAsync" />
             </MudTabPanel>
+            <MudTabPanel Text="Notification rules">
+                <SupportNotificationSubscriptionsPanel @key="selectedOrganizationId" BusyChanged="OnEditingChanged" SelectedOrganizationId="selectedOrganizationId"
+                                                       Rows="subscriptionRows" SupportGroups="coverageGroups" EligibleGroups="EligibleRuleGroups"
+                                                       AssignmentOnly="true" Loading="loading" ReconcileAsync="ReconcileRuleAsync" />
+            </MudTabPanel>
         }
         @if (access?.IsHelpdeskAdmin == true)
         {
         <MudTabPanel Text="Diagnostics">
-                <MudGrid>            <MudItem xs="12" md="3">
+            <MudGrid Class="mb-3">
+                <MudItem xs="12" md="4">
                 <MudSelect T="SupportNotificationEventType"
                            Value="@selectedEventType"
                            ValueChanged="OnEventChangedAsync"
@@ -137,11 +150,33 @@
                     <MudSelectItem Value="SupportNotificationEventType.TicketAssigned">@SupportNotificationLabels.Event(SupportNotificationEventType.TicketAssigned)</MudSelectItem>
                     <MudSelectItem Value="SupportNotificationEventType.TicketAssignedToSupportGroup">@SupportNotificationLabels.Event(SupportNotificationEventType.TicketAssignedToSupportGroup)</MudSelectItem>
                 </MudSelect>
-            </MudItem>
-</MudGrid>
-                <SupportRecipientPreviewPanel Preview="preview"
-                                              Loading="previewLoading"
-                                              OnRefresh="LoadPreviewAsync" />
+                </MudItem>
+                @if (selectedEventType == SupportNotificationEventType.TicketAssignedToSupportGroup)
+                {
+                    <MudItem xs="12" md="4">
+                        <MudSelect T="string" Value="@previewGroupId" ValueChanged="OnPreviewGroupChangedAsync" Label="Destination support group"
+                                   Disabled="@(loading || editing)" Variant="Variant.Outlined" Margin="Margin.Dense">
+                            @foreach (var group in PreviewGroups.OrderBy(group => group.Name))
+                            {
+                                <MudSelectItem T="string" Value="@group.Id">@group.Name</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudSelect T="TicketType" Value="@previewTicketType" ValueChanged="OnPreviewTicketTypeChangedAsync" Label="Ticket module"
+                                   Disabled="@(loading || editing)" Variant="Variant.Outlined" Margin="Margin.Dense">
+                            <MudSelectItem Value="TicketType.Incident">Incidents</MudSelectItem>
+                            <MudSelectItem Value="TicketType.Request">Requests</MudSelectItem>
+                            <MudSelectItem Value="TicketType.Change">Changes</MudSelectItem>
+                        </MudSelect>
+                    </MudItem>
+                }
+            </MudGrid>
+            <SupportRecipientPreviewPanel Preview="preview" Loading="previewLoading" OnRefresh="LoadPreviewAsync" />
+            @if (selectedEventType == SupportNotificationEventType.TicketAssignedToSupportGroup && !string.IsNullOrEmpty(selectedOrganizationId))
+            {
+                <GroupAssignmentAttempts OrganizationId="@selectedOrganizationId" SupportGroupId="@previewGroupId" RefreshKey="routingVersion" />
+            }
 
             <MudPaper Elevation="0" Class="pa-2">
                 <MudStack Spacing="3">
@@ -221,8 +256,11 @@
     private SupportNotificationRecipientPreviewDto? preview;
     private SupportNotificationBootstrapResultDto? lastBootstrapResult;
     private string? selectedOrganizationId;
+    private string? routingOrganizationId;
     private string? appliedQueryOrganizationId;
     private SupportNotificationEventType selectedEventType = SupportNotificationEventType.TicketCreatedUnassigned;
+    private string? previewGroupId;
+    private TicketType previewTicketType = TicketType.Incident;
     private bool loading;
     private int editingActions;
     private bool editing => editingActions > 0;
@@ -230,7 +268,10 @@
     private int routingVersion;
     private int previewVersion;
     private string routingConcern = "coverage";
-    private void OnEditingChanged(bool value) => editingActions = Math.Max(0, editingActions + (value ? 1 : -1));
+    private void OnEditingChanged(bool value)
+    {
+        if (!disposed) editingActions = Math.Max(0, editingActions + (value ? 1 : -1));
+    }
     private void ConfirmNavigation(LocationChangingContext context)
     {
         if (editing) context.PreventNavigation();
@@ -239,10 +280,22 @@
 
     private bool previewLoading;
     private string? loadError;
+    private string? ruleRefreshError;
 
     private int ActiveRecipientsCount => preview?.Recipients.Count ?? 0;
     private int ActiveCoverageCount => coverageRows.Count(x => x.IsEnabled);
-    private int ActiveSubscriptionCount => subscriptionRows.Count(x => x.IsEnabled);
+    private int ActiveSubscriptionCount => subscriptionRows.Count(x => x.IsEffective ?? x.IsEnabled);
+
+    private List<SupportGroupDto> EligibleRuleGroups =>
+        (access?.IsHelpdeskAdmin == true ? supportGroups : coverageGroups).Where(group =>
+            group.OwningOrganizationId == selectedOrganizationId ||
+            (group.OwningOrganizationId == SelectedOrganization?.ItSupportOrganizationId &&
+                coverageRows.Any(route => route.SupportGroupId == group.Id && route.IsEnabled &&
+                    route.ProviderOrganizationId == group.OwningOrganizationId))).ToList();
+
+    private IEnumerable<SupportGroupDto> PreviewGroups => EligibleRuleGroups.Concat(supportGroups.Where(group =>
+        subscriptionRows.Any(rule => rule.RecipientId == group.Id && rule.EventType == SupportNotificationEventType.TicketAssignedToSupportGroup)))
+        .DistinctBy(group => group.Id);
 
     private OrganizationDto? SelectedOrganization
         => organizations.FirstOrDefault(x => string.Equals(x.Id, selectedOrganizationId, StringComparison.OrdinalIgnoreCase));
@@ -291,7 +344,7 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        if (!string.Equals(appliedQueryOrganizationId, QueryOrganizationId, StringComparison.Ordinal))
+        if (!editing && !string.Equals(appliedQueryOrganizationId, QueryOrganizationId, StringComparison.Ordinal))
         {
             appliedQueryOrganizationId = QueryOrganizationId;
             if (organizations.Count > 0)
@@ -378,16 +431,43 @@
         await LoadPreviewAsync();
     }
 
-    private async Task ReloadRoutingDataAsync()
+    private async Task OnPreviewGroupChangedAsync(string? value)
+    {
+        previewGroupId = value;
+        await LoadPreviewAsync();
+    }
+
+    private async Task OnPreviewTicketTypeChangedAsync(TicketType value)
+    {
+        previewTicketType = value;
+        await LoadPreviewAsync();
+    }
+
+    private Task ReloadRoutingDataAsync() => ReloadRoutingDataAsync(refreshRules: true);
+
+    private async Task ReloadRoutingDataAsync(bool refreshRules)
     {
         var version = ++routingVersion;
         var organizationId = selectedOrganizationId;
-        coverageRows = new();
-        subscriptionRows = new();
-        preview = null;
+        if (routingOrganizationId != organizationId)
+        {
+            routingOrganizationId = organizationId;
+            coverageRows = [];
+            subscriptionRows = [];
+            ruleRefreshError = null;
+            preview = null;
+            previewGroupId = null;
+            if (access?.IsHelpdeskAdmin != true)
+            {
+                supportGroups = [];
+                coverageGroups = [];
+                users.Clear();
+            }
+        }
         if (string.IsNullOrWhiteSpace(organizationId)) return;
         loading = true;
         loadError = null;
+        var ruleRefresh = refreshRules ? LoadRulesAsync(organizationId, version) : Task.FromResult(true);
         try
         {
             if (access?.IsHelpdeskAdmin != true)
@@ -397,9 +477,11 @@
             }
             var groupsTask = SupportClient.GetGroupsAsync();
             var coverageTask = SupportClient.GetCoverageAsync(organizationId);
-            var subscriptionsTask = SupportClient.GetSubscriptionsAsync(organizationId);
-            await Task.WhenAll(groupsTask, coverageTask, subscriptionsTask);
+            await Task.WhenAll(groupsTask, coverageTask);
             if (disposed || version != routingVersion || organizationId != selectedOrganizationId) return;
+            supportGroups = groupsTask.Result.ToList();
+            coverageRows = coverageTask.Result.ToList();
+            StateHasChanged();
             var references = await HelpDesk.NewWeb.Services.OrganizationReferences.LoadAsync(HelpdeskApi,
                 groupsTask.Result.Select(group => group.OwningOrganizationId).Concat(coverageTask.Result.Select(row => row.ProviderOrganizationId))
                     .Concat(coverageTask.Result.Select(row => row.CustomerOrganizationId)).Append(organizationId));
@@ -409,23 +491,64 @@
             if (disposed || version != routingVersion || organizationId != selectedOrganizationId) return;
             organizations.Clear();
             organizations.AddRange(references);
-            supportGroups = groupsTask.Result.ToList();
-            coverageRows = coverageTask.Result.ToList();
-            subscriptionRows = subscriptionsTask.Result.ToList();
             await LoadPreviewAsync();
         }
         catch (Exception ex)
         {
             if (!disposed && version == routingVersion) loadError = $"Routing could not be loaded: {ex.Message}";
         }
-        finally { if (!disposed && version == routingVersion) loading = false; }
+        finally
+        {
+            await ruleRefresh;
+            if (!disposed && version == routingVersion) loading = false;
+        }
+    }
+
+    private async Task<bool> ReconcileRuleAsync(SupportNotificationSubscriptionsPanel.RuleChange change)
+    {
+        if (disposed || change.OrganizationId != selectedOrganizationId) return false;
+        subscriptionRows = subscriptionRows.Where(row => row.Id != change.Id).ToList();
+        if (change.Saved is not null) subscriptionRows.Add(change.Saved);
+        StateHasChanged();
+        var confirmed = await LoadRulesAsync(change.OrganizationId, routingVersion, change);
+        await ReloadRoutingDataAsync(refreshRules: false);
+        return confirmed;
+    }
+
+    private async Task<bool> LoadRulesAsync(string organizationId, int version,
+        SupportNotificationSubscriptionsPanel.RuleChange? change = null)
+    {
+        try
+        {
+            var rows = await SupportClient.GetSubscriptionsAsync(organizationId);
+            if (disposed || version != routingVersion || organizationId != selectedOrganizationId) return false;
+            if (change is not null)
+            {
+                var current = rows.FirstOrDefault(row => row.Id == change.Id);
+                if (change.Saved is { } saved
+                        ? current is null || current.IsEnabled != saved.IsEnabled || current.RecipientId != saved.RecipientId ||
+                            current.RecipientType != saved.RecipientType || current.EventType != saved.EventType
+                        : current is not null)
+                {
+                    ruleRefreshError = "The rule list has an older result. Select Refresh to load the latest rules.";
+                    return false;
+                }
+            }
+            subscriptionRows = rows.Where(row => row.CustomerOrganizationId == organizationId).ToList();
+            ruleRefreshError = null;
+            StateHasChanged();
+            return true;
+        }
+        catch (Exception ex)
+        {
+            if (!disposed && version == routingVersion)
+                ruleRefreshError = $"Notification rules could not be refreshed. {ex.Message}";
+            return false;
+        }
     }
 
     private async Task ReloadOwnedGroupsAsync(string organizationId, int version)
     {
-        supportGroups = [];
-        coverageGroups = [];
-        users.Clear();
         var groupsTask = SupportClient.GetGroupsAsync();
         var coverageTask = SupportClient.GetCoverageAsync(organizationId);
         await Task.WhenAll(groupsTask, coverageTask);
@@ -443,6 +566,7 @@
         supportGroups = groupsTask.Result.Where(group => group.OwningOrganizationId == organizationId).ToList();
         coverageGroups = groupsTask.Result.ToList();
         coverageRows = coverageTask.Result.ToList();
+        users.Clear();
         users.AddRange(members.Where(member => member.UserId != actorId)
             .Select(member => new UserDto(member.UserId, member.Name, member.Email, "", false, organizationId)));
     }
@@ -459,7 +583,7 @@
         previewLoading = true;
         try
         {
-            var result = await SupportClient.GetRecipientPreviewAsync(organizationId, eventType);
+            var result = await SupportClient.GetRecipientPreviewAsync(organizationId, eventType, previewGroupId, previewTicketType);
             if (!disposed && version == previewVersion && organizationId == selectedOrganizationId && eventType == selectedEventType)
                 preview = result;
         }

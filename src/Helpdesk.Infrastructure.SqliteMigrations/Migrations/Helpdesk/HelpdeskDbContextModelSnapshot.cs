@@ -1161,6 +1161,10 @@ namespace Helpdesk.Infrastructure.SqliteMigrations.Migrations.Helpdesk
                     b.Property<long>("AssignmentVersion")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("NotificationResolutionCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime>("OccurredUtc")
                         .HasColumnType("TEXT");
 
@@ -1190,6 +1194,8 @@ namespace Helpdesk.Infrastructure.SqliteMigrations.Migrations.Helpdesk
                         .HasColumnType("INTEGER");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("OrganizationId", "OccurredUtc");
 
                     b.HasIndex("TicketId", "AssignmentVersion")
                         .IsUnique();
@@ -4191,6 +4197,9 @@ namespace Helpdesk.Infrastructure.SqliteMigrations.Migrations.Helpdesk
                         .HasMaxLength(200)
                         .HasColumnType("TEXT");
 
+                    b.Property<bool?>("NotifyMembersOnAssignment")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("OwningOrganizationId")
                         .IsRequired()
                         .HasMaxLength(128)
@@ -4316,6 +4325,8 @@ namespace Helpdesk.Infrastructure.SqliteMigrations.Migrations.Helpdesk
                     b.HasIndex("DeduplicationKey")
                         .IsUnique();
 
+                    b.HasIndex("QueueTransitionId");
+
                     b.HasIndex("Status", "CreatedUtc");
 
                     b.HasIndex("TicketId", "EventType");
@@ -4343,6 +4354,12 @@ namespace Helpdesk.Infrastructure.SqliteMigrations.Migrations.Helpdesk
                     b.Property<int>("EventType")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("IsAssignmentOverride")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsAssignmentRuleDeleted")
+                        .HasColumnType("INTEGER");
+
                     b.Property<bool>("IsEnabled")
                         .HasColumnType("INTEGER");
 
@@ -4358,6 +4375,10 @@ namespace Helpdesk.Infrastructure.SqliteMigrations.Migrations.Helpdesk
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CustomerOrganizationId", "RecipientId")
+                        .IsUnique()
+                        .HasFilter("\"EventType\" = 2 AND \"RecipientType\" = 0 AND \"Channel\" = 0");
 
                     b.HasIndex("RecipientType", "RecipientId");
 
@@ -4899,6 +4920,9 @@ namespace Helpdesk.Infrastructure.SqliteMigrations.Migrations.Helpdesk
                     b.Property<int>("EventType")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("GroupEmailOutcome")
+                        .HasColumnType("INTEGER");
+
                     b.Property<double?>("Hours")
                         .HasColumnType("REAL");
 
@@ -4909,6 +4933,10 @@ namespace Helpdesk.Infrastructure.SqliteMigrations.Migrations.Helpdesk
                         .HasColumnType("TEXT");
 
                     b.Property<string>("MessageText")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("QueueTransitionId")
+                        .HasMaxLength(64)
                         .HasColumnType("TEXT");
 
                     b.Property<int>("RetryCount")
@@ -4925,6 +4953,10 @@ namespace Helpdesk.Infrastructure.SqliteMigrations.Migrations.Helpdesk
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("QueueTransitionId", "EventType")
+                        .IsUnique()
+                        .HasFilter("\"QueueTransitionId\" IS NOT NULL AND \"EventType\" IN (8, 9)");
 
                     b.HasIndex("EventType", "EmailStatus", "CreatedUtcSortTicks", "Id");
 

@@ -78,11 +78,13 @@ If the response is lost, use **View import results** or reopen the connection to
 
 Open `/admin/support-routing` as an administrator. The organization and provider/MSP remain visible above three tabs:
 
-- **Routing** focuses on either **Support coverage** or **Notification rules**. Existing add/edit, enable/disable and confirmed delete actions remain next to their entries.
-- **Support groups** retains group search, owner/disabled filters and membership administration.
-- **Diagnostics** contains the event-specific effective recipient preview and **Bootstrap Defaults**. Bootstrap requires confirmation and reports the existing organization/group/coverage/subscription results.
+- **Support groups** shows whether assignment email is active. Create a group with **Notify group members by email when a ticket is assigned to this group** on by default. Edit an existing group to opt it in. This setting is independent of **Enabled**, which controls whether the group can own tickets.
+- **Routing → Notification rules** shows the saved rule and its effective status for the selected organization. Same-organization groups need no coverage row. For a provider group, create enabled coverage for the customer's current IT support organization. An opted-in group gets a rule for each eligible route.
+- **Diagnostics** previews eligibility for the selected support group and ticket module. Inspect excluded members, template and sender configuration, then use **Recent group assignment email** to see what happened on a specific ticket. The same attempt history is available under **Operations → Notifications → Support group assignment email**.
 
-Changing the visible concern does not change routing precedence. Group eligibility, coverage roles, fallback, subscription audience and provider boundaries continue to be enforced by the existing APIs and resolver.
+The group switch controls its owner rule and inherited customer rules. Changing or deleting the owner rule also changes the group switch. Editing a covered customer's rule creates a customer override. A disabled or deleted customer override stays off after the group is turned back on. Revoking coverage makes its rule inactive.
+
+The timeline records the group change, actor and supplied reason for staff authorized to see them, with one email summary per assignment. An accepted result means the mail provider accepted the recorded recipients. Inspect each recipient's outcome in diagnostics and use **Pending Emails** for a supported retry. Upgrading from beta.12 restores stored queue history, preserves existing choices and suppresses automatic sends for historical assignments.
 
 ## Roles
 

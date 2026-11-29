@@ -29,7 +29,8 @@ public interface ISupportNotificationAdminClient
 
     Task<SupportNotificationRecipientPreviewDto?> GetRecipientPreviewAsync(
         string organizationId,
-        SupportNotificationEventType eventType);
+        SupportNotificationEventType eventType, string? supportGroupId = null, TicketType? ticketType = null);
+    Task<GroupAssignmentAttemptDto[]> GetAssignmentAttemptsAsync(string? organizationId, string? supportGroupId, CancellationToken ct);
 
     Task<SupportNotificationBootstrapResultDto?> BootstrapDefaultsAsync();
 }
@@ -142,9 +143,21 @@ public sealed class SupportNotificationAdminClient(IHttpClientFactory httpClient
 
     public Task<SupportNotificationRecipientPreviewDto?> GetRecipientPreviewAsync(
         string organizationId,
-        SupportNotificationEventType eventType)
-        => http.GetFromJsonAsync<SupportNotificationRecipientPreviewDto>(
-            $"api/v1/support/organizations/{Uri.EscapeDataString(organizationId)}/recipient-preview?eventType={eventType}");
+        SupportNotificationEventType eventType, string? supportGroupId = null, TicketType? ticketType = null)
+    {
+        var url = $"api/v1/support/organizations/{Uri.EscapeDataString(organizationId)}/recipient-preview?eventType={eventType}";
+        if (supportGroupId is not null) url += $"&supportGroupId={Uri.EscapeDataString(supportGroupId)}";
+        if (ticketType is not null) url += $"&ticketType={ticketType}";
+        return http.GetFromJsonAsync<SupportNotificationRecipientPreviewDto>(url);
+    }
+
+    public async Task<GroupAssignmentAttemptDto[]> GetAssignmentAttemptsAsync(string? organizationId, string? supportGroupId, CancellationToken ct)
+    {
+        var url = "api/v1/support/group-assignment-notifications?take=25";
+        if (organizationId is not null) url += $"&customerOrganizationId={Uri.EscapeDataString(organizationId)}";
+        if (supportGroupId is not null) url += $"&supportGroupId={Uri.EscapeDataString(supportGroupId)}";
+        return await http.GetFromJsonAsync<GroupAssignmentAttemptDto[]>(url, ct) ?? [];
+    }
 
     public async Task<SupportNotificationBootstrapResultDto?> BootstrapDefaultsAsync()
     {

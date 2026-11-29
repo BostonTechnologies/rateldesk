@@ -1167,6 +1167,10 @@ namespace Helpdesk.Infrastructure.Persistence.Migrations
                     b.Property<long>("AssignmentVersion")
                         .HasColumnType("bigint");
 
+                    b.Property<string>("NotificationResolutionCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<DateTime>("OccurredUtc")
                         .HasColumnType("timestamp without time zone");
 
@@ -1196,6 +1200,8 @@ namespace Helpdesk.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("OrganizationId", "OccurredUtc");
 
                     b.HasIndex("TicketId", "AssignmentVersion")
                         .IsUnique();
@@ -4188,6 +4194,9 @@ namespace Helpdesk.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<bool?>("NotifyMembersOnAssignment")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("OwningOrganizationId")
                         .IsRequired()
                         .HasMaxLength(128)
@@ -4313,6 +4322,8 @@ namespace Helpdesk.Infrastructure.Persistence.Migrations
                     b.HasIndex("DeduplicationKey")
                         .IsUnique();
 
+                    b.HasIndex("QueueTransitionId");
+
                     b.HasIndex("Status", "CreatedUtc");
 
                     b.HasIndex("TicketId", "EventType");
@@ -4340,6 +4351,12 @@ namespace Helpdesk.Infrastructure.Persistence.Migrations
                     b.Property<int>("EventType")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("IsAssignmentOverride")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsAssignmentRuleDeleted")
+                        .HasColumnType("boolean");
+
                     b.Property<bool>("IsEnabled")
                         .HasColumnType("boolean");
 
@@ -4355,6 +4372,10 @@ namespace Helpdesk.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CustomerOrganizationId", "RecipientId")
+                        .IsUnique()
+                        .HasFilter("\"EventType\" = 2 AND \"RecipientType\" = 0 AND \"Channel\" = 0");
 
                     b.HasIndex("RecipientType", "RecipientId");
 
@@ -4869,6 +4890,9 @@ namespace Helpdesk.Infrastructure.Persistence.Migrations
                     b.Property<int>("EventType")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("GroupEmailOutcome")
+                        .HasColumnType("integer");
+
                     b.Property<double?>("Hours")
                         .HasColumnType("double precision");
 
@@ -4880,6 +4904,10 @@ namespace Helpdesk.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("MessageText")
                         .HasColumnType("text");
+
+                    b.Property<string>("QueueTransitionId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<int>("RetryCount")
                         .HasColumnType("integer");
@@ -4895,6 +4923,10 @@ namespace Helpdesk.Infrastructure.Persistence.Migrations
                         .HasColumnType("text");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("QueueTransitionId", "EventType")
+                        .IsUnique()
+                        .HasFilter("\"QueueTransitionId\" IS NOT NULL AND \"EventType\" IN (8, 9)");
 
                     b.HasIndex("EventType", "EmailStatus", "CreatedUtc", "Id");
 

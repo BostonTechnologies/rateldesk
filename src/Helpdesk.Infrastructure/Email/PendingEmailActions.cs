@@ -81,6 +81,9 @@ public sealed class PendingEmailActions(HelpdeskDbContext db, MailboxOutboxStore
                     action == "cancel" ? EmailDeliveryStatus.Cancelled : EmailDeliveryStatus.Removed), ct);
             if (changed != 1) return new(id, "Conflict", "Delivery changed. Refresh before taking action.");
         }
+        if (row is not null && timeline.QueueTransitionId is { } transitionId)
+            await store.SuppressPendingGroupDeliveryAsync(row, transitionId,
+                action == "cancel" ? "CancelledByOperator" : "RemovedByOperator", ct);
         db.ActivityLogs.Add(new ActivityLog
         {
             TicketId = timeline.TicketId, RelatedEntityId = id.ToString("D"), UserId = actor,

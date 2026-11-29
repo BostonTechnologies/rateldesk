@@ -1,0 +1,139 @@
+@implements IDisposable
+@using HelpDesk.NewWeb.Services
+@using Helpdesk.Shared.DTOs.SupportNotifications
+@using Helpdesk.Shared.Enums
+@inject ISupportNotificationAdminClient Client
+
+<MudPaper Class="pa-3 mt-3" Elevation="0">
+    <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-2">
+        <MudText Typo="Typo.subtitle1" HtmlTag="h2">Recent group assignment email</MudText>
+        <MudSpacer />
+        <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="LoadAsync" Disabled="loading">
+            Refresh attempts
+        </MudButton>
+    </MudStack>
+    @if (error)
+    {
+        <MudAlert Severity="Severity.Error" Dense="true">Group assignment email history could not be loaded.</MudAlert>
+    }
+    <MudTable T="GroupAssignmentAttemptDto" Items="rows" Loading="loading" Dense="true" FixedHeader="true" FixedFooter="true"
+              Height="clamp(12rem, 45vh, 28rem)" Class="compact-table" Breakpoint="Breakpoint.Sm"
+              data-table-surface="pages-admin-supportnotifications-groupassignmentattempts-1">
+        <HeaderContent>
+            <MudTh>Ticket</MudTh><MudTh>Destination</MudTh><MudTh>Assigned</MudTh><MudTh>Processing</MudTh><MudTh>Email outcome</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="Ticket"><MudLink Href="@TicketLink(context)">@(context.TrackingId ?? context.TicketId)</MudLink></MudTd>
+            <MudTd DataLabel="Destination">@(context.SupportGroupName ?? "Unavailable support group")</MudTd>
+            <MudTd DataLabel="Assigned">@context.OccurredUtc.ToLocalTime().ToString("g")</MudTd>
+            <MudTd DataLabel="Processing">
+                @ProcessingLabel(context.ProcessingState)
+                @if (context.ProcessingAttempts > 0)
+                {
+                    <MudText Typo="Typo.caption">@context.ProcessingAttempts attempt(s)</MudText>
+                }
+            </MudTd>
+            <MudTd DataLabel="Email outcome">
+                <MudText Typo="Typo.body2">@context.Summary</MudText>
+                @if (context.ReasonCode is { } reason && reason is not ("Queued" or "Historical" or "MainQueue"))
+                {
+                    <MudText Typo="Typo.caption">@SupportNotificationLabels.Reason(reason)</MudText>
+                }
+                <details>
+                    <summary>Assignment details</summary>
+                    <MudText Typo="Typo.caption">@context.TransitionId</MudText>
+                    @if (context.Recipients.Length > 0)
+                    {
+                        <ul class="mb-0">
+                            @foreach (var recipient in context.Recipients)
+                            {
+                                <li>
+                                    @recipient.Email · @DeliveryLabel(recipient.Status)
+                                    @if (recipient.ReasonCode is { } code)
+                                    {
+                                        <span> · @SupportNotificationLabels.Reason(code)</span>
+                                    }
+                                </li>
+                            }
+                        </ul>
+                    }
+                </details>
+            </MudTd>
+        </RowTemplate>
+        <NoRecordsContent><MudText Typo="Typo.body2">No recent assignments in this selection.</MudText></NoRecordsContent>
+        <PagerContent><MudTablePager PageSizeOptions="@(new[] { 25, 50, 100 })" /></PagerContent>
+    </MudTable>
+</MudPaper>
+
+@code {
+    [Parameter] public string? OrganizationId { get; set; }
+    [Parameter] public string? SupportGroupId { get; set; }
+    [Parameter] public int RefreshKey { get; set; }
+
+    private GroupAssignmentAttemptDto[] rows = [];
+    private bool loading;
+    private bool error;
+    private (string? Organization, string? Group, int Refresh)? selection;
+    private CancellationTokenSource? request;
+
+    protected override Task OnParametersSetAsync()
+    {
+        var current = (OrganizationId, SupportGroupId, RefreshKey);
+        if (selection == current) return Task.CompletedTask;
+        if (selection?.Organization != OrganizationId || selection?.Group != SupportGroupId) rows = [];
+        selection = current;
+        return LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        request?.Cancel();
+        using var next = new CancellationTokenSource();
+        request = next;
+        loading = true;
+        error = false;
+        try
+        {
+            var result = await Client.GetAssignmentAttemptsAsync(OrganizationId, SupportGroupId, next.Token);
+            if (!next.IsCancellationRequested) rows = result;
+        }
+        catch (Exception failure) when (failure is HttpRequestException or System.Text.Json.JsonException or OperationCanceledException)
+        {
+            if (!next.IsCancellationRequested) error = true;
+        }
+        finally
+        {
+            if (ReferenceEquals(request, next))
+            {
+                request = null;
+                loading = false;
+            }
+        }
+    }
+
+    public void Dispose() => request?.Cancel();
+
+    private static string ProcessingLabel(string? state) => state switch
+    {
+        "Completed" => "Processed",
+        "InFlight" => "Processing",
+        "Pending" => "Waiting",
+        "Exhausted" => "Failed",
+        "Cancelled" => "Cancelled",
+        null => "No effect",
+        _ => state
+    };
+
+    private static string DeliveryLabel(SupportNotificationDeliveryStatus status) => status switch
+    {
+        SupportNotificationDeliveryStatus.Sent => "Accepted by provider",
+        SupportNotificationDeliveryStatus.Skipped => "Suppressed",
+        _ => status.ToString()
+    };
+
+    private static string TicketLink(GroupAssignmentAttemptDto item)
+    {
+        var path = item.TicketType switch { TicketType.Incident => "incidents", TicketType.Request => "requests", _ => "changes" };
+        return $"/{path}/{Uri.EscapeDataString(item.TicketId)}";
+    }
+}

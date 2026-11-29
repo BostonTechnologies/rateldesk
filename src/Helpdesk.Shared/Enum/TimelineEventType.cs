@@ -9,5 +9,8 @@ public enum TimelineEventType
     CustomerReply = 4,
     TechnicianReply = 5,
     SystemNotification = 6,
-    InternalNote = 7
+    InternalNote = 7,
+    SupportGroupAssignment = 8,
+    SupportGroupAssignmentEmail = 9,
+    TechnicianAssignment = 10
 }

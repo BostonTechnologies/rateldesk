@@ -421,7 +421,9 @@ public class HelpdeskDbContext(
             entity.Property(transition => transition.PreviousAssigneeId).HasMaxLength(128);
             entity.Property(transition => transition.AssignedToId).HasMaxLength(128);
             entity.Property(transition => transition.Reason).HasMaxLength(1024);
+            entity.Property(transition => transition.NotificationResolutionCode).HasMaxLength(64);
             entity.HasIndex(transition => new { transition.TicketId, transition.AssignmentVersion }).IsUnique();
+            entity.HasIndex(transition => new { transition.OrganizationId, transition.OccurredUtc });
         });
 
         modelBuilder.Entity<TicketRelation>(entity =>
@@ -713,6 +715,8 @@ public class HelpdeskDbContext(
             entity.Property(x => x.Channel).HasConversion<int>();
             entity.HasIndex(x => new { x.CustomerOrganizationId, x.EventType, x.Channel, x.IsEnabled });
             entity.HasIndex(x => new { x.RecipientType, x.RecipientId });
+            entity.HasIndex(x => new { x.CustomerOrganizationId, x.RecipientId })
+                .IsUnique().HasFilter("\"EventType\" = 2 AND \"RecipientType\" = 0 AND \"Channel\" = 0");
         });
 
         modelBuilder.Entity<UserSupportNotificationPreference>(entity =>
@@ -744,6 +748,7 @@ public class HelpdeskDbContext(
             entity.HasIndex(x => x.DeduplicationKey).IsUnique();
             entity.HasIndex(x => new { x.TicketId, x.EventType });
             entity.HasIndex(x => new { x.Status, x.CreatedUtc });
+            entity.HasIndex(x => x.QueueTransitionId);
         });
 
         modelBuilder.Entity<HangfireRuntimeSettings>(entity =>
@@ -801,6 +806,9 @@ public class HelpdeskDbContext(
         });
         modelBuilder.Entity<TicketTimelineEvent>(entity =>
         {
+            entity.Property(x => x.QueueTransitionId).HasMaxLength(64);
+            entity.HasIndex(x => new { x.QueueTransitionId, x.EventType }).IsUnique()
+                .HasFilter("\"QueueTransitionId\" IS NOT NULL AND \"EventType\" IN (8, 9)");
             if (isSqlite)
             {
                 entity.Property<long>("CreatedUtcSortTicks")

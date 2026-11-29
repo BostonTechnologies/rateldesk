@@ -51,7 +51,7 @@ public static class TicketQueueEndpoints
             if (ticket.QueueAssignmentVersion != expectedVersion || ticket.AssignedToId != null) return Conflict();
             if (ticket is Change change && (change.LifecycleState ?? ChangeLifecycleState.Draft) != ChangeLifecycleState.Draft)
                 return Results.Conflict(new { message = "Individual assignment can only change while the change is in Draft." });
-            TicketQueueAssignment.Stage(db, ticket, ticket.AssignedSupportGroupId, caller, caller, null, DateTime.UtcNow);
+            await TicketQueueAssignment.StageAsync(db, ticket, ticket.AssignedSupportGroupId, caller, caller, null, DateTime.UtcNow, ct);
             await db.SaveChangesAsync(ct);
             await notifications.NotifyTicketAssignedAsync(ticket, null, caller, ct);
             if (transaction != null) await transaction.CommitAsync(ct);
@@ -242,7 +242,7 @@ public static class TicketQueueEndpoints
 
             var occurredUtc = DateTime.UtcNow;
             foreach (var assignment in assignments)
-                TicketQueueAssignment.Stage(db, assignment.Ticket, target, assignment.AssigneeId, actorId, request.Reason?.Trim(), occurredUtc);
+                await TicketQueueAssignment.StageAsync(db, assignment.Ticket, target, assignment.AssigneeId, actorId, request.Reason?.Trim(), occurredUtc, ct);
             await db.SaveChangesAsync(ct);
             if (ticketType == TicketType.Incident)
                 foreach (var assignment in assignments)
