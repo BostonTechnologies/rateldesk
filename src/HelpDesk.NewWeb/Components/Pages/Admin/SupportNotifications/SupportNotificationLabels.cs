@@ -31,6 +31,8 @@ internal static class SupportNotificationLabels
         "OutgoingDisabled" => "Outgoing mail is disabled for the sender.",
         "OutgoingNotConfigured" => "Configure outgoing mail for the sender mailbox.",
         "SmtpCredentialMissing" or "GraphCredentialMissing" => "Configure the sender's outgoing credential.",
+        "GraphAuthenticationFailed" => "Check the Graph credential configured for the sender mailbox.",
+        "GraphSendPermissionDenied" => "Check the Graph sending grant for the sender mailbox.",
         "TicketRecipientScopeChanged" => "The assignment or the recipient's current access changed.",
         "Suppressed" => "Email suppressed by mailbox loop protection.",
         "HistoricalGroupAssignment" => "This email belongs to a historical assignment.",

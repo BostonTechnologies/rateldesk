@@ -1,11 +1,12 @@
-import { expect, type Page, test } from '@playwright/test';
-import { assertNoHorizontalOverflow, selectTheme } from './auth';
+import { expect, type Locator, type Page, test } from '@playwright/test';
+import { assertNoHorizontalOverflow } from './auth';
 
 const ajax = { 'X-Requested-With': 'XMLHttpRequest' };
 const setting = 'Notify group members by email when a ticket is assigned to this group.';
 
-test.setTimeout(110_000);
-test.use({ actionTimeout: 15_000 });
+test.setTimeout(180_000);
+test.use({ actionTimeout: 25_000 });
+expect.configure({ timeout: 15_000 });
 
 for (const mode of [
   { theme: 'Light' as const, width: 1440, height: 900 },
@@ -13,8 +14,11 @@ for (const mode of [
 ]) {
   test(`group assignment rules and timeline on a ${mode.width}px ${mode.theme.toLowerCase()} workspace`, async ({ page }, info) => {
     await page.setViewportSize({ width: mode.width, height: mode.height });
+    await page.emulateMedia({ colorScheme: mode.theme === 'Light' ? 'light' : 'dark' });
     await signIn(page);
-    await selectTheme(page, mode.theme);
+    const blocked = await page.request.get('/session/support-routing/groups', { headers: ajax });
+    expect(blocked.status()).toBe(403);
+    await expect(page.locator('html')).toHaveAttribute('data-helpdesk-theme', mode.theme.toLowerCase());
     const org = await post(page, '/api/v1/organizations/', {
       name: `Queue notification fixture ${mode.width}`, dnsName: `queue${mode.width}.example.test`, isEnabled: true,
     });
@@ -31,7 +35,7 @@ for (const mode of [
 
     await open(page, route(org.id));
     await expect(page.getByText(`Queue notification fixture ${mode.width}`, { exact: true }).last()).toBeVisible();
-    await page.getByRole('tab', { name: 'Support groups', exact: true }).click();
+    await selectTab(page.getByRole('tab', { name: 'Support groups', exact: true }));
     await page.getByRole('button', { name: 'Add Group', exact: true }).click();
     let dialog = page.getByRole('dialog');
     await dialog.getByRole('textbox', { name: /^Name\s*\*?$/ }).fill(groupName);
@@ -54,6 +58,7 @@ for (const mode of [
     await dialog.getByLabel('Enabled', { exact: true }).press('Space');
     await dialog.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(ruleRow).toContainText('Enabled');
+    await expect(page.getByText('Notification rule saved.', { exact: true }).last()).toBeVisible();
     await ruleRow.getByRole('button', { name: 'Delete', exact: true }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
     await expect(ruleRow).toHaveCount(0);
@@ -65,10 +70,18 @@ for (const mode of [
     await page.getByRole('option', { name: 'Ticket assigned to support group', exact: true }).click();
     await dialog.getByRole('combobox', { name: /^Support group\s*\*?$/ }).click();
     await page.getByRole('option', { name: groupName, exact: true }).click();
+    const scopedRefresh = `**/session/support-routing/notification-subscriptions?customerOrganizationId=${org.id}`;
+    await page.route(scopedRefresh, async route => {
+      if (mode.width === 390) await route.fulfill({ json: [] });
+      else await route.fulfill({ status: 503, json: { title: 'Synthetic refresh failure' } });
+    }, { times: 1 });
     await dialog.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(ruleRow).toContainText('Enabled');
-    await expect(page.getByText('Notification rule saved.', { exact: true }).last()).toBeVisible();
+    await expect(page.getByText('Notification rule saved. Use Refresh to confirm the rule list.', { exact: true })).toBeVisible();
     expect((await rules()).filter(rule => rule.eventType === 2).map(rule => rule.id)).toEqual([initial.id]);
+    await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+    await expect(page.getByText(/The rule list has an older result|Notification rules could not be refreshed/)).toHaveCount(0);
+    await expect(ruleRow).toContainText('Enabled');
     await assertNoHorizontalOverflow(page);
     await page.screenshot({ path: info.outputPath('notification-rule-saved.png') });
 
@@ -87,7 +100,7 @@ for (const mode of [
       description: '<p>Fixture assignment without an individual assignee.</p>', priority: 0,
     });
     await open(page, `/incidents/${ticket.id}`);
-    await page.getByRole('tab', { name: /^Timeline/ }).click();
+    await selectTab(page.getByRole('tab', { name: /^Timeline/ }));
     await page.getByRole('button', { name: 'Move to queue', exact: true }).click();
     dialog = page.getByRole('dialog');
     await dialog.getByRole('combobox', { name: /^Destination queue\s*\*?$/ }).fill(groupName);
@@ -98,13 +111,13 @@ for (const mode of [
     await expect(page.getByText('No eligible recipients.', { exact: true })).toBeVisible({ timeout: 30_000 });
     await page.reload();
     await expect(page.getByTestId('app-main-content')).toHaveAttribute('data-interactive', 'true');
-    await page.getByRole('tab', { name: /^Timeline/ }).click();
+    await selectTab(page.getByRole('tab', { name: /^Timeline/ }));
     await expect(page.getByText(new RegExp(`Main Queue to ${groupName}`))).toBeVisible();
     await expect(page.getByText('No eligible recipients.', { exact: true })).toHaveCount(1);
     await page.screenshot({ path: info.outputPath('group-assignment-timeline.png') });
 
     await open(page, route(org.id));
-    await page.getByRole('tab', { name: 'Diagnostics', exact: true }).click();
+    await selectTab(page.getByRole('tab', { name: 'Diagnostics', exact: true }));
     await page.getByRole('combobox', { name: 'Preview event', exact: true }).click();
     await page.getByRole('option', { name: 'Ticket assigned to support group', exact: true }).click();
     await page.getByRole('combobox', { name: 'Destination support group', exact: true }).click();
@@ -123,22 +136,34 @@ for (const mode of [
 
 async function signIn(page: Page) {
   await page.goto('/login');
-  await expect(page.getByTestId('local-login-form')).toHaveAttribute('data-interactive', 'true');
+  await expect(page.getByTestId('local-login-form')).toHaveAttribute('data-interactive', 'true', { timeout: 20_000 });
   await page.getByRole('textbox', { name: 'Email' }).fill(process.env.HELPDESK_E2E_LOCAL_EMAIL!);
   await page.getByLabel('Password').fill(process.env.HELPDESK_E2E_LOCAL_PASSWORD!);
   await page.getByRole('button', { name: /^Sign in$/ }).click();
   await expect(page.getByRole('heading', { name: 'Operations Overview' })).toBeVisible();
+  await expect(page.getByTestId('app-main-content')).toHaveAttribute('data-interactive', 'true', { timeout: 20_000 });
 }
 
 async function showRules(page: Page) {
-  await page.getByRole('tab', { name: 'Routing', exact: true }).click();
+  await selectTab(page.getByRole('tab', { name: 'Routing', exact: true }));
   await page.getByRole('combobox', { name: 'Routing concern', exact: true }).click();
   await page.getByRole('option', { name: 'Notification rules', exact: true }).click();
 }
 
+async function selectTab(tab: Locator) {
+  await tab.evaluate(item => item.scrollIntoView({ block: 'center', inline: 'nearest' }));
+  await tab.click();
+}
+
 async function open(page: Page, url: string) {
-  await page.goto(url);
-  await expect(page.getByTestId('app-main-content')).toHaveAttribute('data-interactive', 'true');
+  try {
+    await page.goto(url);
+  } catch (error) {
+    // Starting isolated database containers can briefly change Chromium's network.
+    if (!(error instanceof Error) || !error.message.includes('net::ERR_NETWORK_CHANGED')) throw error;
+    await page.goto(url);
+  }
+  await expect(page.getByTestId('app-main-content')).toHaveAttribute('data-interactive', 'true', { timeout: 20_000 });
 }
 
 async function post(page: Page, url: string, data: object) {

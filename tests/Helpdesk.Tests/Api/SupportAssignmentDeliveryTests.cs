@@ -1,6 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
+using Helpdesk.API.Endpoints.Changes;
+using Helpdesk.API.Endpoints.Requests;
 using Helpdesk.API.Endpoints.SupportNotifications;
 using Helpdesk.API.Endpoints.Ticketing;
 using Helpdesk.API.Endpoints.Tickets;
@@ -9,6 +12,9 @@ using Helpdesk.Infrastructure.Auth.Rbac;
 using Helpdesk.Infrastructure.Email;
 using Helpdesk.Infrastructure.Identity;
 using Helpdesk.Infrastructure.Persistence;
+using Helpdesk.Shared.DTOs.Change;
+using Helpdesk.Shared.DTOs.Incident;
+using Helpdesk.Shared.DTOs.Request;
 using Helpdesk.Shared.DTOs.SupportNotifications;
 using Helpdesk.Shared.DTOs.TicketQueue;
 using Helpdesk.Shared.DTOs.Worklog;
@@ -19,6 +25,8 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Graph;
+using Microsoft.Kiota.Abstractions.Authentication;
 
 namespace Helpdesk.Tests.Api;
 
@@ -52,7 +60,7 @@ public sealed class SupportAssignmentDeliveryTests
         Assert.True(Assert.Single((await ruleResponse.Content.ReadFromJsonAsync<SupportNotificationSubscriptionDto[]>())!,
             rule => rule.RecipientId == group.Id).IsEffective);
 
-        var trackingId = $"QUEUE519{Guid.NewGuid():N}";
+        var trackingId = $"QUEUE519{(postgres ? "PG" : "SQLite")}{module}{Guid.NewGuid():N}";
         string[] expected = ["gardening-lead@example.test", "gardening-manager@example.test", "gardening-member@example.test"];
         var staff = new[]
         {
@@ -168,6 +176,19 @@ public sealed class SupportAssignmentDeliveryTests
         Assert.Equal(expected, attempt.Recipients.Select(item => item.Email).Order().ToArray());
         Assert.All(attempt.Recipients, delivered => Assert.Equal(SupportNotificationDeliveryStatus.Sent, delivered.Status));
         Assert.Contains("3 of 3", attempt.Summary);
+        Dictionary<string, string> providerMessageIds;
+        await using (var scope = harness.App.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<HelpdeskDbContext>();
+            var deliveries = await (from item in db.TicketTimelineEvents.AsNoTracking()
+                join effect in db.Set<MailboxOutboxEffect>().AsNoTracking() on item.Id equals effect.DeliveryEventId
+                where item.QueueTransitionId == attempt.TransitionId && effect.Kind == MailboxEffectKind.Email &&
+                    effect.State == MailboxEffectState.Completed
+                select new { item.EmailRecipient, effect.Id }).ToListAsync();
+            Assert.Equal(expected, deliveries.Select(delivery => delivery.EmailRecipient!).Order().ToArray());
+            providerMessageIds = deliveries.ToDictionary(delivery => delivery.EmailRecipient!,
+                delivery => $"{delivery.Id:N}@example.test");
+        }
 
         using var countResponse = await harness.AdminAsync(HttpMethod.Get, $"/api/v1/{moduleName}s/gardening-ticket/timeline/count");
         countResponse.EnsureSuccessStatusCode();
@@ -201,6 +222,11 @@ public sealed class SupportAssignmentDeliveryTests
             Assert.Equal(3, messages.Length);
             Assert.Equal(expected, messages.SelectMany(message => message.GetProperty("To").EnumerateArray())
                 .Select(address => address.GetProperty("Address").GetString()).Order().ToArray());
+            foreach (var message in messages)
+            {
+                var address = message.GetProperty("To")[0].GetProperty("Address").GetString()!;
+                Assert.Equal(providerMessageIds[address], message.GetProperty("MessageID").GetString());
+            }
         }
 
         using var backToMain = await harness.AdminAsync(HttpMethod.Post, url,
@@ -305,21 +331,169 @@ public sealed class SupportAssignmentDeliveryTests
         }
     }
 
-    private static Task<IncidentReceiverTests.Harness> CreateHarnessAsync(bool postgres) =>
+    [Theory]
+    [InlineData(false, TicketType.Incident)]
+    [InlineData(false, TicketType.Request)]
+    [InlineData(false, TicketType.Change)]
+    [InlineData(true, TicketType.Incident)]
+    [InlineData(true, TicketType.Request)]
+    [InlineData(true, TicketType.Change)]
+    public async Task Direct_create_in_provider_queue_records_Graph_partial_acceptance_and_loop_suppression(bool postgres, TicketType module)
+    {
+        const string providerId = "graph-provider";
+        const string mailboxAddress = "graph-sender@example.test";
+        using var transport = new GraphRecipientFixture();
+        var graph = new GraphMailboxSender(_ => new GraphServiceClient(new HttpClient(transport, disposeHandler: false),
+            new AnonymousAuthenticationProvider()));
+        await using var harness = await CreateHarnessAsync(postgres, graph);
+        var customerId = harness.OrganizationId;
+        var members = new Dictionary<string, string>
+        {
+            ["graph-accepted"] = "graph-accepted@example.test",
+            ["graph-denied"] = "graph-denied@example.test",
+            ["graph-mailbox"] = mailboxAddress
+        };
+        await using (var scope = harness.App.Services.CreateAsyncScope())
+        {
+            var identity = scope.ServiceProvider.GetRequiredService<RatelDeskIdentityDbContext>();
+            identity.Users.AddRange(members.Keys.Select(id => new ApplicationUser { Id = id, UserName = id, IsEnabled = true }));
+            await identity.SaveChangesAsync();
+            var db = scope.ServiceProvider.GetRequiredService<HelpdeskDbContext>();
+            db.Organizations.Add(new Organization { Id = providerId, Name = "Synthetic Graph provider" });
+            (await db.Organizations.SingleAsync(row => row.Id == customerId)).ItSupportOrganizationId = providerId;
+            db.Users.AddRange(members.Select(member => new User
+                { Id = member.Key, OrganizationId = providerId, Email = member.Value }));
+            var role = new Role
+            {
+                Key = "custom.graph-queue-readers", Name = "Graph queue readers", OwnerOrganizationId = providerId,
+                TicketAccessScope = TicketAccessScope.MySupportGroups, Permissions = [new RolePermission { Permission = $"{module}.Read" }]
+            };
+            db.Roles.Add(role);
+            db.ScopedRoleAssignments.AddRange(members.Keys.Select(id => new ScopedRoleAssignment
+                { UserId = id, OrganizationId = providerId, RoleKey = role.Key }));
+            await TicketWorkforceRestrictions.EnsureAsync(db, providerId, members.Keys, "owner", default);
+            db.EmailTemplates.Add(new EmailTemplate
+            {
+                Name = "SupportTicketAssignedToSupportGroup", Subject = "Synthetic Graph assignment {{TicketRef}}",
+                HtmlContent = "<p><a href=\"{{TicketLink}}\">View the assigned ticket</a></p>"
+            });
+            var mailbox = new EmailInboxSettings
+            {
+                Id = Guid.NewGuid(), Scope = MailboxScope.Organization, OrganizationId = customerId,
+                MailboxAddress = mailboxAddress, SourceKey = "synthetic-graph-queue", Enabled = true,
+                Provider = InboundMailboxProvider.Graph, Authentication = MailboxAuthentication.MicrosoftApplication,
+                ClientSecret = "synthetic-graph-fixture"
+            };
+            db.EmailInboxSettings.Add(mailbox);
+            db.Add(new MailboxOutgoingSettings { MailboxId = mailbox.Id, Enabled = true, Transport = MailboxOutgoingTransport.Graph });
+            await db.SaveChangesAsync();
+        }
+
+        using var groupResponse = await harness.AdminAsync(HttpMethod.Post, "/api/v1/support/groups/",
+            new CreateSupportGroupDto { Name = "Provider queue", OwningOrganizationId = providerId });
+        Assert.Equal(HttpStatusCode.Created, groupResponse.StatusCode);
+        var group = (await groupResponse.Content.ReadFromJsonAsync<SupportGroupDto>())!;
+        using var coverageResponse = await harness.AdminAsync(HttpMethod.Post, "/api/v1/support/coverage/",
+            new CreateOrganizationSupportCoverageDto
+                { CustomerOrganizationId = customerId, ProviderOrganizationId = providerId, SupportGroupId = group.Id });
+        Assert.Equal(HttpStatusCode.Created, coverageResponse.StatusCode);
+        foreach (var id in members.Keys)
+        {
+            using var added = await harness.AdminAsync(HttpMethod.Post, $"/api/v1/support/groups/{group.Id}/members/",
+                new CreateSupportGroupMemberDto { UserId = id });
+            Assert.Equal(HttpStatusCode.Created, added.StatusCode);
+        }
+
+        const string title = "Synthetic direct provider assignment";
+        var start = DateTime.UtcNow.AddHours(1);
+        object payload = module switch
+        {
+            TicketType.Incident => new CreateQueuedIncidentDto
+            {
+                OrganizationId = customerId, AssignedSupportGroupId = group.Id, CustomerId = harness.CustomerId,
+                Title = title, Description = title
+            },
+            TicketType.Request => new CreateRequestDto
+            {
+                OrganizationId = customerId, AssignedSupportGroupId = group.Id, CustomerId = harness.CustomerId,
+                Title = title, Description = title
+            },
+            _ => new CreateChangeDto
+            {
+                OrganizationId = customerId, AssignedSupportGroupId = group.Id, RequestedForUserId = "support-user",
+                Title = title, Description = title, ChangeType = "Standard", SaveAsDraft = true,
+                ImplementationStartAt = start, ImplementationEndAt = start.AddHours(1)
+            }
+        };
+        using var created = await harness.AdminAsync(HttpMethod.Post, $"/api/v1/{module.ToString().ToLowerInvariant()}s/", payload);
+        Assert.True(created.StatusCode == HttpStatusCode.Created, await created.Content.ReadAsStringAsync());
+        var ticket = await created.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(group.Id, ticket.GetProperty("assignedSupportGroupId").GetString());
+        var ticketId = ticket.GetProperty("id").GetString();
+        await using (var scope = harness.App.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<HelpdeskDbContext>();
+            Assert.Null(await db.Tickets.Where(row => row.Id == ticketId).Select(row => row.AssignedToId).SingleAsync());
+        }
+
+        using var dispatcher = new MailboxOutboxDispatcher(harness.App.Services.GetRequiredService<IServiceScopeFactory>(),
+            NullLogger<MailboxOutboxDispatcher>.Instance);
+        for (var cycle = 0; cycle < 6; cycle++) await dispatcher.DispatchBatchAsync();
+        using var attemptsResponse = await harness.AdminAsync(HttpMethod.Get,
+            $"/api/v1/support/group-assignment-notifications?customerOrganizationId={customerId}&supportGroupId={group.Id}");
+        attemptsResponse.EnsureSuccessStatusCode();
+        var attempt = Assert.Single((await attemptsResponse.Content.ReadFromJsonAsync<GroupAssignmentAttemptDto[]>())!);
+        Assert.Equal(ticketId, attempt.TicketId);
+        Assert.Equal("Completed", attempt.ProcessingState);
+        Assert.Equal(SupportGroupEmailOutcome.Partial, attempt.Outcome);
+        Assert.Contains("1 of 3", attempt.Summary);
+        var outcomes = attempt.Recipients.ToDictionary(recipient => recipient.Email);
+        Assert.Equal(SupportNotificationDeliveryStatus.Sent, outcomes[members["graph-accepted"]].Status);
+        Assert.Equal("GraphSendPermissionDenied", outcomes[members["graph-denied"]].ReasonCode);
+        Assert.Equal("Suppressed", outcomes[mailboxAddress].ReasonCode);
+        Assert.Equal(SupportNotificationDeliveryStatus.Skipped, outcomes[mailboxAddress].Status);
+        Assert.Equal(new[] { members["graph-accepted"], members["graph-denied"] }, transport.Recipients.Order().ToArray());
+    }
+
+    private static Task<IncidentReceiverTests.Harness> CreateHarnessAsync(bool postgres, GraphMailboxSender? graph = null) =>
         IncidentReceiverTests.Harness.CreateAsync(postgres, configureServices: services =>
         {
+            if (graph is not null) services.AddScoped(_ => graph);
             services.AddAuthorization(options =>
             {
                 options.AddPolicy("HelpdeskAdmin", policy => policy.RequireAuthenticatedUser());
                 options.AddPolicy("TicketReadAccess", policy => policy.RequireAuthenticatedUser());
+                options.AddPolicy("RequestAccess", policy => policy.RequireAuthenticatedUser());
+                options.AddPolicy("ChangeAccess", policy => policy.RequireAuthenticatedUser());
             });
         }, configureApp: app =>
         {
             app.MapSupportGroupEndpoints(); app.MapOrganizationSupportCoverageEndpoints();
             app.MapSupportNotificationSubscriptionEndpoints(); app.MapSupportGroupMemberEndpoints();
             app.MapTicketQueueEndpoints(); app.MapTicketEndpoints(); app.MapWorkLogEndpoints();
+            if (graph is not null) { app.MapRequestEndpoints(); app.MapChangeEndpoints(); }
         });
 
     private sealed record Member(string Id, string Email, SupportGroupMemberRole Role = SupportGroupMemberRole.Member,
         bool Membership = true, bool EnabledAccount = true, bool OptedOut = false, bool CanRead = true);
+
+    private sealed class GraphRecipientFixture : HttpMessageHandler
+    {
+        public List<string> Recipients { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            using var document = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct));
+            var message = document.RootElement.GetProperty("Message");
+            if (!message.GetProperty("subject").GetString()!.StartsWith("Synthetic Graph assignment", StringComparison.Ordinal))
+                return new(HttpStatusCode.Accepted);
+            var recipient = message.GetProperty("toRecipients")[0].GetProperty("emailAddress").GetProperty("address").GetString()!;
+            Recipients.Add(recipient);
+            return recipient == "graph-accepted@example.test" ? new(HttpStatusCode.Accepted) : new(HttpStatusCode.Forbidden)
+            {
+                Content = new StringContent("{\"error\":{\"code\":\"Authorization_RequestDenied\",\"message\":\"synthetic\"}}",
+                    Encoding.UTF8, "application/json")
+            };
+        }
+    }
 }

@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using Helpdesk.Shared.DTOs.SupportNotifications;
 using Helpdesk.Shared.Enums;
+using Microsoft.JSInterop;
 
 namespace HelpDesk.NewWeb.Services;
 
@@ -35,9 +36,12 @@ public interface ISupportNotificationAdminClient
     Task<SupportNotificationBootstrapResultDto?> BootstrapDefaultsAsync();
 }
 
-public sealed class SupportNotificationAdminClient(IHttpClientFactory httpClientFactory) : ISupportNotificationAdminClient
+public sealed class SupportNotificationAdminClient(IHttpClientFactory httpClientFactory, IHttpContextAccessor context,
+    IJSRuntime js) : ISupportNotificationAdminClient, IDisposable
 {
-    private readonly HttpClient http = httpClientFactory.CreateClient("HelpdeskApi");
+    private readonly HttpClient http = SupportRoutingBrowserApi.CreateClient(httpClientFactory, context, js);
+
+    public void Dispose() => http.Dispose();
 
     public async Task<IReadOnlyList<SupportGroupDto>> GetGroupsAsync(string? owningOrganizationId = null)
     {

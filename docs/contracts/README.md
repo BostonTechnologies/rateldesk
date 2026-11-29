@@ -22,7 +22,7 @@
 - [RatelDesk incident-create v3 queue routing](rateldesk-incident-create.v3.md)
 
 These versioned contracts remain distinct from account-owned browser pairing.
-The current catalog is revision `2026-11-27.ticket-queues-v37` contains 400 operations
+The current catalog revision `2026-11-29.support-group-email-v38` contains 400 operations
 on 37 tools. The retained beta.13-to-beta.14 mapping preserves every operation
 identity and records 26 schema changes for numeric-string enum compatibility and
 incomplete draft change updates. The 200-character task-search boundary is
