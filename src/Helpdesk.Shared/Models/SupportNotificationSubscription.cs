@@ -12,6 +12,8 @@ public class SupportNotificationSubscription
     public string RecipientId { get; set; } = string.Empty;
     public SupportNotificationChannel Channel { get; set; } = SupportNotificationChannel.Email;
     public bool IsEnabled { get; set; } = true;
+    public bool IsAssignmentOverride { get; set; }
+    public bool IsAssignmentRuleDeleted { get; set; }
     public DateTimeOffset CreatedUtc { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? UpdatedUtc { get; set; }
 }

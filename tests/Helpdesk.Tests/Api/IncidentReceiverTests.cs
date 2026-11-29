@@ -32,6 +32,7 @@ using Helpdesk.Shared.Auth;
 using Helpdesk.Shared.DTOs.Incident;
 using Helpdesk.Shared.Enums;
 using Helpdesk.Shared.Models;
+using Helpdesk.Tests.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.AspNetCore.Authorization;
@@ -109,13 +110,13 @@ public sealed class IncidentReceiverTests
             ticket.TrackingId = $"QUEUE-{module}-{(postgres ? "PG" : "LOCAL")}";
             ticket.Title = "Synthetic queue escalation";
             db.Tickets.Add(ticket);
-            TicketQueueAssignment.Stage(db, ticket, "support-group", null, "owner", null, DateTime.UtcNow);
+            await TicketQueueAssignment.StageAsync(db, ticket, "support-group", null, "owner", null, DateTime.UtcNow, default);
             await db.SaveChangesAsync();
         }
 
         using var dispatcher = new MailboxOutboxDispatcher(harness.App.Services.GetRequiredService<IServiceScopeFactory>(),
             NullLogger<MailboxOutboxDispatcher>.Instance);
-        Assert.Equal(1, await dispatcher.DispatchBatchAsync());
+        Assert.Equal(3, await dispatcher.DispatchBatchAsync());
         await using (var scope = harness.App.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<HelpdeskDbContext>();
@@ -127,9 +128,15 @@ public sealed class IncidentReceiverTests
             var outbox = scope.ServiceProvider.GetRequiredService<MailboxOutboxStore>();
             var claim = Assert.IsType<MailboxOutboxEffect>(await outbox.TryClaimAsync(failed.Id, "synthetic-queue-worker", default));
             Assert.True(await outbox.CompleteAsync(claim, false, "OutgoingDisabled", default, requiresReview: true));
-            (await db.SupportGroupMembers.SingleAsync(member => member.UserId == "revoked-user")).IsEnabled = false;
+            var membership = await db.SupportGroupMembers.SingleAsync(member => member.UserId == "revoked-user");
+            membership.IsEnabled = false;
+            await db.SaveChangesAsync();
+            await Assert.ThrowsAsync<InvalidOperationException>(() => outbox.RetryForTimelineAsync(failed.DeliveryEventId!.Value, default));
+            membership.IsEnabled = true;
             await db.SaveChangesAsync();
             Assert.True(await outbox.RetryForTimelineAsync(failed.DeliveryEventId!.Value, default));
+            membership.IsEnabled = false;
+            await db.SaveChangesAsync();
         }
         for (var cycle = 0; cycle < 4; cycle++)
             await dispatcher.DispatchBatchAsync();
@@ -148,6 +155,10 @@ public sealed class IncidentReceiverTests
                     Assert.Equal("TicketRecipientScopeChanged", revoked.FailureReason);
                 },
                 sent => { Assert.Equal("support@example.test", sent.RecipientEmail); Assert.True(sent.Status == SupportNotificationDeliveryStatus.Sent, sent.FailureReason); });
+            var summary = await db.TicketTimelineEvents.SingleAsync(row => row.QueueTransitionId == transition.Id &&
+                row.EventType == TimelineEventType.SupportGroupAssignmentEmail);
+            Assert.Equal(SupportGroupEmailOutcome.Partial, summary.GroupEmailOutcome);
+            Assert.Contains("1 of 2", summary.MessageText);
         }
 
         if (smtp == null) return;
@@ -158,14 +169,16 @@ public sealed class IncidentReceiverTests
         Assert.Contains($"https://receiver.example.test/{module.ToString().ToLowerInvariant()}s/", smtp.Message);
     }
 
-    internal static void ConfigureQueueEmail(IServiceProvider services, string organizationId, string groupId, int port, MailboxTlsMode tls)
+    internal static void ConfigureQueueEmail(IServiceProvider services, string organizationId, string groupId, int port, MailboxTlsMode tls,
+        bool createSubscription = true)
     {
         var db = services.GetRequiredService<HelpdeskDbContext>();
-        db.SupportNotificationSubscriptions.Add(new SupportNotificationSubscription
-        {
-            CustomerOrganizationId = organizationId, RecipientId = groupId,
-            EventType = SupportNotificationEventType.TicketAssignedToSupportGroup
-        });
+        if (createSubscription)
+            db.SupportNotificationSubscriptions.Add(new SupportNotificationSubscription
+            {
+                CustomerOrganizationId = organizationId, RecipientId = groupId,
+                EventType = SupportNotificationEventType.TicketAssignedToSupportGroup
+            });
         db.EmailTemplates.Add(new EmailTemplate
         {
             Name = "SupportTicketAssignedToSupportGroup", Subject = "Synthetic queue {{{TICKET_REF}}}",
@@ -669,8 +682,9 @@ public sealed class IncidentReceiverTests
                 await identity.SaveChangesAsync();
                 var db = scope.ServiceProvider.GetRequiredService<HelpdeskDbContext>();
                 Assert.False(db.Database.HasPendingModelChanges());
-                var priorMigration = db.Database.GetMigrations().Reverse().Skip(1).First();
+                var priorMigration = db.Database.GetMigrations().Single(item => item.EndsWith("_AddTicketQueueAssignment", StringComparison.Ordinal));
                 await db.GetService<IMigrator>().MigrateAsync(priorMigration);
+                await using var prior = new Beta12SupportNotificationContext(db);
                 db.InstanceInitializations.Add(new() { InstanceId = h.ReceiverId, OperationId = Guid.NewGuid(), SetupVersion = "test", CompletedAtUtc = DateTimeOffset.UtcNow });
                 db.Organizations.Add(new() { Id = h.OrganizationId, Name = "Synthetic organization", IsEnabled = true });
                 await db.SaveChangesAsync();
@@ -681,12 +695,13 @@ public sealed class IncidentReceiverTests
                 db.EmailTemplates.Add(new() { Name = "NewTicketConfirmation", Subject = "Confirmation {{TicketRef}}", HtmlContent = "<p>{{TicketRef}}</p>" });
                 db.EmailTemplates.Add(new() { Name = "SupportTicketCreatedUnassigned", Subject = "Support {{TicketRef}}", HtmlContent = "<p>{{TicketRef}}</p>" });
                 db.Users.Add(new() { Id = "support-user", OrganizationId = h.OrganizationId, Name = "Synthetic support", Email = "support@example.test" });
-                db.SupportGroups.Add(new() { Id = "support-group", OwningOrganizationId = h.OrganizationId, Name = "Synthetic group" });
-                db.SupportGroupMembers.Add(new() { SupportGroupId = "support-group", UserId = "support-user" });
-                db.OrganizationSupportCoverages.Add(new() { CustomerOrganizationId = h.OrganizationId, ProviderOrganizationId = h.OrganizationId, SupportGroupId = "support-group" });
-                db.SupportNotificationSubscriptions.Add(new() { CustomerOrganizationId = h.OrganizationId, RecipientId = "support-group" });
+                prior.SupportGroups.Add(new() { Id = "support-group", OwningOrganizationId = h.OrganizationId, Name = "Synthetic group" });
+                prior.SupportGroupMembers.Add(new() { SupportGroupId = "support-group", UserId = "support-user" });
+                prior.OrganizationSupportCoverages.Add(new() { CustomerOrganizationId = h.OrganizationId, ProviderOrganizationId = h.OrganizationId, SupportGroupId = "support-group" });
+                prior.SupportNotificationSubscriptions.Add(new() { CustomerOrganizationId = h.OrganizationId, RecipientId = "support-group" });
                 db.SlaPolicies.Add(new() { Name = "Synthetic SLA", ResponseTimeHours = 1, ResolutionTimeHours = 4, IsActive = true });
                 await db.SaveChangesAsync();
+                await prior.SaveChangesAsync();
                 await db.Database.MigrateAsync();
             }
             (h.CredentialId, h.Token) = await h.AddCredentialAsync();

@@ -607,10 +607,11 @@ public sealed class SmtpMailboxSenderTests
         public Task Completion { get; }
         public List<string> Commands { get; } = [];
         public string Message { get; private set; } = string.Empty;
+        public List<string> Messages { get; } = [];
 
         public SmtpFixture(string? rejectRecipient = null, int recipientStatus = 550,
             int? senderStatus = null, int? dataStatus = null, int? authStatus = null,
-            bool trustCertificate = true, bool disconnectAfterData = false)
+            bool trustCertificate = true, bool disconnectAfterData = false, int submissions = 1)
         {
             this.rejectRecipient = rejectRecipient;
             this.recipientStatus = recipientStatus;
@@ -634,10 +635,16 @@ public sealed class SmtpMailboxSenderTests
             listener = new TcpListener(IPAddress.Loopback, 0);
             listener.Start();
             Port = ((IPEndPoint)listener.LocalEndpoint).Port;
-            Completion = ServeAsync();
+            Completion = ServeAsync(submissions);
         }
 
-        private async Task ServeAsync()
+        private async Task ServeAsync(int submissions)
+        {
+            for (var submission = 0; submission < submissions; submission++)
+                await ServeConnectionAsync();
+        }
+
+        private async Task ServeConnectionAsync()
         {
             using var client = await listener.AcceptTcpClientAsync();
             await using var tls = new SslStream(client.GetStream());
@@ -655,6 +662,7 @@ public sealed class SmtpMailboxSenderTests
                     while (await reader.ReadLineAsync() is { } data && data != ".")
                         body.AppendLine(data);
                     Message = body.ToString();
+                    Messages.Add(Message);
                     if (disconnectAfterData) return;
                     await writer.WriteLineAsync(dataStatus is { } rejection
                         ? $"{rejection} fixture message rejected" : "250 2.0.0 queued");

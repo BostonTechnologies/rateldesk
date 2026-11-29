@@ -74,10 +74,17 @@ requires module write and queue transfer authority at both ends. Choose whether
 to keep, clear or replace the current assignee. If the assignee cannot work in
 the destination queue, choose a valid replacement or clear the assignment.
 
-An opted-in **Ticket assigned to support group** rule sends to current members
-who can read that ticket, subject to their email preferences. The recipient
-signs in to open the ticket. Delivery checks membership and ticket access again
-before sending.
+An enabled **Ticket assigned to support group** rule sends to active members who
+can read the ticket in its current queue, subject to their email preferences.
+Group leads and managers follow the same rules as members. A ticket can notify
+eligible group members before it has an individual assignee. The recipient signs
+in to open the ticket. Delivery and retries recheck coverage, recipient access
+and the current rule.
+
+Authorized staff see the group assignment audit and aggregate email outcome in the
+ticket timeline. Staff with a queue-scoped workforce role see a redacted group
+change. Recipient details and delivery controls require instance administration.
+See [Support Routing](../deployment/admin-workspaces.md#support-routing).
 
 ## Tenant membership delegation
 

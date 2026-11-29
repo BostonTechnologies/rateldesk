@@ -13,12 +13,16 @@ public abstract class AdminActionPanelBase : ComponentBase, IDisposable
     {
         if (IsBusy || IsDisposed) return;
         IsBusy = true;
-        await BusyChanged.InvokeAsync(true);
-        try { await action(); }
+        var busyChanged = BusyChanged;
+        try
+        {
+            await busyChanged.InvokeAsync(true);
+            await action();
+        }
         finally
         {
             IsBusy = false;
-            if (!IsDisposed) await BusyChanged.InvokeAsync(false);
+            await busyChanged.InvokeAsync(false);
         }
     }
 

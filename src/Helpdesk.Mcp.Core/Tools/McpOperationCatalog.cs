@@ -27,7 +27,7 @@ public sealed record McpOperationDefinition(
 /// </summary>
 public static class McpOperationCatalog
 {
-    public const string Revision = "2026-11-27.ticket-queues-v37";
+    public const string Revision = "2026-11-29.support-group-email-v38";
 
     public static IReadOnlyList<McpOperationDefinition> All { get; } =
     [

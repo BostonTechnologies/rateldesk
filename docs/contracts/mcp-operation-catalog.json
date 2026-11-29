@@ -1,7 +1,7 @@
 {
-  "schemaHash": "43af5f668451e6a31f230f4abbae3d9c506faa14d20c558caff82b6360597402",
-  "catalogRevision": "2026-11-27.ticket-queues-v37",
-  "catalogHash": "235d7dcd05a4d558e73f9e48ab1b1640021a0cadf47d95247d1269403d7e7044",
+  "schemaHash": "9461a3343f38b05fffe7692250350b2b17cfe29f420a03ee3b9c44cfba5e64c2",
+  "catalogRevision": "2026-11-29.support-group-email-v38",
+  "catalogHash": "3a2880902cbce4256272594fa87b5d2e1feea14a9a8383a9fc11c97577cf29df",
   "operationCount": 400,
   "operations": [
     {
@@ -24655,6 +24655,9 @@
               },
               "isEnabled": {
                 "type": "boolean"
+              },
+              "notifyMembersOnAssignment": {
+                "type": "boolean"
               }
             },
             "required": [
@@ -24749,6 +24752,12 @@
               },
               "isEnabled": {
                 "type": "boolean"
+              },
+              "notifyMembersOnAssignment": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
               }
             },
             "required": [
@@ -26076,7 +26085,7 @@
       "readOnly": true,
       "confirmationRequired": false,
       "previewSupported": false,
-      "description": "Resolve the actual recipients for one organization event without sending mail.",
+      "description": "Preview eligible recipients. For group assignment email, select the destination group and ticket module or provide the current ticket ID.",
       "sensitiveResultFields": [],
       "transports": [
         "stdio",
@@ -26123,6 +26132,32 @@
               1,
               2
             ]
+          },
+          "supportGroupId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 262144
+          },
+          "ticketType": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "enum": [
+              0,
+              1,
+              2,
+              null
+            ]
+          },
+          "ticketId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 262144
           },
           "organizationId": {
             "type": "string",
@@ -68588,6 +68623,9 @@
                       },
                       "isEnabled": {
                         "type": "boolean"
+                      },
+                      "notifyMembersOnAssignment": {
+                        "type": "boolean"
                       }
                     },
                     "required": [
@@ -68654,6 +68692,12 @@
                       },
                       "isEnabled": {
                         "type": "boolean"
+                      },
+                      "notifyMembersOnAssignment": {
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
                       }
                     },
                     "required": [
@@ -69528,7 +69572,7 @@
             "properties": {
               "operation": {
                 "const": "recipient_preview",
-                "description": "Resolve the actual recipients for one organization event without sending mail. Select this operation in the outer operation field."
+                "description": "Preview eligible recipients. For group assignment email, select the destination group and ticket module or provide the current ticket ID. Select this operation in the outer operation field."
               },
               "confirm": {
                 "type": "boolean",
@@ -69546,6 +69590,32 @@
                       1,
                       2
                     ]
+                  },
+                  "supportGroupId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 262144
+                  },
+                  "ticketType": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "enum": [
+                      0,
+                      1,
+                      2,
+                      null
+                    ]
+                  },
+                  "ticketId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 262144
                   },
                   "organizationId": {
                     "type": "string",

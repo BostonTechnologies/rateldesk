@@ -9,7 +9,7 @@
 @inject IDialogService DialogService
 
 <MudPaper Class="pa-2" Elevation="0">
-<fieldset disabled="@IsBusy" class="routing-editor-controls">
+<fieldset disabled="@(IsBusy || Loading)" class="routing-editor-controls">
     <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-3">
         <div>
             <MudText Typo="Typo.h6">Notification Rules</MudText>
@@ -39,7 +39,13 @@
             <RowTemplate>
                 <MudTd DataLabel="Notification rule">@RuleSentence(context)</MudTd>
                 <MudTd DataLabel="Recipient type">@SupportNotificationLabels.RecipientType(context.RecipientType)</MudTd>
-                <MudTd DataLabel="Status">@(context.IsEnabled ? "Enabled" : "Disabled")</MudTd>
+                <MudTd DataLabel="Status">
+                    @RuleStatus(context)
+                    @if (context.IsAssignmentOverride)
+                    {
+                        <MudText Typo="Typo.caption">Customer override</MudText>
+                    }
+                </MudTd>
                 <MudTd DataLabel="Actions">
                     <MudStack Row="true" Spacing="1">
                         <WorkspaceAction OnClick="@(() => RunActionAsync(() => OpenEditDialogAsync(context)))" Label="Edit" Icon="@Icons.Material.Outlined.Edit" />
@@ -57,10 +63,14 @@
 @code {
     [Parameter] public string? SelectedOrganizationId { get; set; }
     [Parameter] public List<SupportNotificationSubscriptionDto> Rows { get; set; } = new();
-    [Parameter] public List<OrganizationDto> Organizations { get; set; } = new();
     [Parameter] public List<SupportGroupDto> SupportGroups { get; set; } = new();
+    [Parameter] public List<SupportGroupDto> EligibleGroups { get; set; } = new();
     [Parameter] public List<UserDto> Users { get; set; } = new();
-    [Parameter] public EventCallback OnChanged { get; set; }
+    [Parameter] public bool AssignmentOnly { get; set; }
+    [Parameter] public bool Loading { get; set; }
+    [Parameter, EditorRequired] public Func<RuleChange, Task<bool>> ReconcileAsync { get; set; } = default!;
+
+    public sealed record RuleChange(string OrganizationId, string Id, SupportNotificationSubscriptionDto? Saved);
 
     private async Task OpenCreateDialogAsync()
     {
@@ -75,7 +85,7 @@
 
         try
         {
-            await Client.CreateSubscriptionAsync(new CreateSupportNotificationSubscriptionDto
+            var saved = await Client.CreateSubscriptionAsync(new CreateSupportNotificationSubscriptionDto
             {
                 CustomerOrganizationId = model.CustomerOrganizationId,
                 EventType = model.EventType,
@@ -84,8 +94,7 @@
                 Channel = SupportNotificationChannel.Email,
                 IsEnabled = model.IsEnabled
             });
-            Snackbar.Add("Notification rule created.", Severity.Success);
-            await OnChanged.InvokeAsync();
+            await ConfirmSaveAsync(model.CustomerOrganizationId, saved);
         }
         catch (Exception ex)
         {
@@ -106,7 +115,7 @@
 
         try
         {
-            await Client.UpdateSubscriptionAsync(row.Id, new UpdateSupportNotificationSubscriptionDto
+            var saved = await Client.UpdateSubscriptionAsync(row.Id, new UpdateSupportNotificationSubscriptionDto
             {
                 CustomerOrganizationId = model.CustomerOrganizationId,
                 EventType = model.EventType,
@@ -115,8 +124,7 @@
                 Channel = SupportNotificationChannel.Email,
                 IsEnabled = model.IsEnabled
             });
-            Snackbar.Add("Notification rule saved.", Severity.Success);
-            await OnChanged.InvokeAsync();
+            await ConfirmSaveAsync(row.CustomerOrganizationId, saved);
         }
         catch (Exception ex)
         {
@@ -128,7 +136,7 @@
     {
         try
         {
-            await Client.UpdateSubscriptionAsync(row.Id, new UpdateSupportNotificationSubscriptionDto
+            var saved = await Client.UpdateSubscriptionAsync(row.Id, new UpdateSupportNotificationSubscriptionDto
             {
                 CustomerOrganizationId = row.CustomerOrganizationId,
                 EventType = row.EventType,
@@ -137,7 +145,7 @@
                 Channel = row.Channel,
                 IsEnabled = !row.IsEnabled
             });
-            await OnChanged.InvokeAsync();
+            await ConfirmSaveAsync(row.CustomerOrganizationId, saved);
         }
         catch (Exception ex)
         {
@@ -159,9 +167,13 @@
 
         try
         {
-            await Client.DeleteSubscriptionAsync(row.Id);
-            Snackbar.Add("Notification rule deleted.", Severity.Success);
-            await OnChanged.InvokeAsync();
+            var deleted = await Client.DeleteSubscriptionAsync(row.Id);
+            if (IsDisposed) return;
+            var confirmed = await ReconcileAsync(new RuleChange(row.CustomerOrganizationId, row.Id, null));
+            if (!IsDisposed)
+                Snackbar.Add(confirmed ? deleted ? "Notification rule deleted." : "Notification rule is already absent."
+                    : "The delete response was received. Use Refresh to confirm the rule list.",
+                    confirmed ? Severity.Success : Severity.Warning);
         }
         catch (Exception ex)
         {
@@ -169,13 +181,33 @@
         }
     }
 
+    private async Task ConfirmSaveAsync(string organizationId, SupportNotificationSubscriptionDto? saved)
+    {
+        if (IsDisposed) return;
+        if (saved is null || saved.CustomerOrganizationId != organizationId || string.IsNullOrWhiteSpace(saved.Id))
+        {
+            Snackbar.Add("The server returned an incomplete save response. Refresh the rules before trying again.", Severity.Warning);
+            return;
+        }
+        var confirmed = await ReconcileAsync(new RuleChange(organizationId, saved.Id, saved));
+        if (!IsDisposed)
+            Snackbar.Add(confirmed ? "Notification rule saved." : "Notification rule saved. Use Refresh to confirm the rule list.",
+                confirmed ? Severity.Success : Severity.Warning);
+    }
+
     private DialogParameters DialogParameters(SupportNotificationSubscriptionDto? row) => new()
     {
         ["Subscription"] = row,
         ["CustomerOrganizationId"] = SelectedOrganizationId,
-        ["SupportGroups"] = SupportGroups,
-        ["Users"] = Users
+        ["SupportGroups"] = EligibleGroups.Concat(SupportGroups.Where(group =>
+            row?.RecipientType == SupportNotificationRecipientType.SupportGroup && row.RecipientId == group.Id))
+            .DistinctBy(group => group.Id).ToList(),
+        ["Users"] = Users,
+        ["AssignmentOnly"] = AssignmentOnly
     };
+
+    private static string RuleStatus(SupportNotificationSubscriptionDto row) =>
+        !row.IsEnabled ? "Disabled" : row.IsEffective == false ? "Inactive route or group" : "Enabled";
 
     private string RuleSentence(SupportNotificationSubscriptionDto row)
         => $"When {SupportNotificationLabels.Event(row.EventType)} occurs, notify {RecipientName(row)} by {SupportNotificationLabels.Channel(row.Channel)}.";

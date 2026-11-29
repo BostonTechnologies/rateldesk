@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Helpdesk.Application.Services.Email;
 using Helpdesk.Infrastructure.Persistence;
+using Helpdesk.Infrastructure.Ticketing;
 using Helpdesk.Shared.Enums;
 using Helpdesk.Shared.Models;
 using Microsoft.EntityFrameworkCore;
@@ -10,7 +11,7 @@ namespace Helpdesk.Infrastructure.Email;
 
 /// <summary>Explicitly adopts a repaired outgoing revision for one failed delivery.</summary>
 public sealed class MailboxOutgoingRetryService(HelpdeskDbContext db, MailboxSenderResolver resolver,
-    TimeProvider clock)
+    TimeProvider clock, QueueNotificationEligibility? queueEligibility = null)
 {
     private static readonly Regex EvidenceReferenceFormat = new(
         @"\A[A-Za-z0-9][A-Za-z0-9._:/-]{7,127}\z", RegexOptions.Compiled | RegexOptions.CultureInvariant);
@@ -428,21 +429,32 @@ public sealed class MailboxOutgoingRetryService(HelpdeskDbContext db, MailboxSen
     private static MailboxOutgoingRetryPreview Blocked(Guid timelineId, string status) =>
         new(timelineId, false, status, null, null, null, null, null);
 
-    private Task<bool> SupportDeliveryCanRetryAsync(string? supportDeliveryId, CancellationToken ct) =>
-        supportDeliveryId is null ? Task.FromResult(true) :
-            db.SupportNotificationDeliveries.AsNoTracking().AnyAsync(x => x.Id == supportDeliveryId &&
-                x.Status == SupportNotificationDeliveryStatus.Failed, ct);
+    private async Task<bool> SupportDeliveryCanRetryAsync(string? supportDeliveryId, CancellationToken ct) =>
+        supportDeliveryId is null || await FindRetryableDeliveryAsync(supportDeliveryId, ct) is not null;
 
     private async Task<bool> ResetSupportDeliveryAsync(string? supportDeliveryId, CancellationToken ct)
     {
         if (supportDeliveryId is null) return true;
+        var delivery = await FindRetryableDeliveryAsync(supportDeliveryId, ct);
+        if (delivery is null) return false;
         var now = clock.GetUtcNow();
-        return await db.SupportNotificationDeliveries
+        var updated = await db.SupportNotificationDeliveries
             .Where(x => x.Id == supportDeliveryId && x.Status == SupportNotificationDeliveryStatus.Failed)
             .ExecuteUpdateAsync(update => update
                 .SetProperty(x => x.Status, SupportNotificationDeliveryStatus.Pending)
                 .SetProperty(x => x.FailureReason, (string?)null)
                 .SetProperty(x => x.FailedUtc, (DateTimeOffset?)null)
-                .SetProperty(x => x.UpdatedUtc, now), ct) == 1;
+                .SetProperty(x => x.UpdatedUtc, now), ct);
+        if (updated == 1 && delivery.QueueTransitionId is { } transitionId)
+            await QueueAssignmentTimeline.RefreshAsync(db, transitionId, $"assignment-email:{transitionId}:retry:{Guid.NewGuid():N}", now, ct);
+        return updated == 1;
+    }
+
+    private async Task<SupportNotificationDelivery?> FindRetryableDeliveryAsync(string id, CancellationToken ct)
+    {
+        var delivery = await db.SupportNotificationDeliveries.AsNoTracking()
+            .SingleOrDefaultAsync(row => row.Id == id && row.Status == SupportNotificationDeliveryStatus.Failed, ct);
+        if (delivery is null || delivery.QueueTransitionId is null) return delivery;
+        return queueEligibility is not null && await queueEligibility.CanDeliverAsync(delivery, ct) ? delivery : null;
     }
 }

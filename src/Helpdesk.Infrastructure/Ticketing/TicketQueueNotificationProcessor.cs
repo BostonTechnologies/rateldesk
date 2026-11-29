@@ -1,7 +1,6 @@
 using Helpdesk.Application.Services.Email;
 using Helpdesk.Application.Services.SupportNotifications;
 using Helpdesk.Infrastructure.Persistence;
-using Helpdesk.Infrastructure.Persistence.Entities;
 using Helpdesk.Shared.Enums;
 using Helpdesk.Shared.Models;
 using Helpdesk.Shared.Services;
@@ -9,40 +8,33 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Helpdesk.Infrastructure.Ticketing;
 
-public sealed class TicketQueueNotificationProcessor(
-    HelpdeskDbContext db, ICurrentUserAccessService accessService, ISupportNotificationService notifications)
+public sealed class TicketQueueNotificationProcessor(HelpdeskDbContext db, ICurrentUserAccessService accessService,
+    ISupportNotificationService notifications, QueueNotificationEligibility eligibility)
 {
     public async Task DispatchAssignmentAsync(string transitionId, CancellationToken ct)
     {
-        var transition = await db.TicketQueueTransitions.AsNoTracking().SingleOrDefaultAsync(row => row.Id == transitionId, ct);
-        if (transition?.AssignedSupportGroupId is not { } groupId) return;
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await using var transaction = db.Database.CurrentTransaction is null
+            ? await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct) : null;
+        var transition = await db.TicketQueueTransitions.AsTracking().SingleOrDefaultAsync(row => row.Id == transitionId, ct);
+        if (transition is null || transition.NotificationResolutionCode is not null) return;
+
         var ticket = await LoadTicketAsync(transition.TicketId, ct);
-        if (ticket == null || !await IsCurrentAsync(ticket, transition, ct)) return;
-
-        var group = await TicketQueueAssignment.Destinations(db, transition.OrganizationId).AsNoTracking()
-            .SingleOrDefaultAsync(candidate => candidate.Id == groupId, ct);
-        if (group == null || !await HasRuleAsync(transition.OrganizationId, groupId, ct)) return;
-
-        var users = await (from member in db.SupportGroupMembers.AsNoTracking()
-            join user in db.Users.AsNoTracking() on member.UserId equals user.Id
-            where member.SupportGroupId == groupId && member.IsEnabled && !user.IsDeleted &&
-                user.Email != "" && !db.UserSupportNotificationPreferences.Any(preference =>
-                    preference.UserId == user.Id && !preference.IsEnabled &&
-                    preference.EventType == SupportNotificationEventType.TicketAssignedToSupportGroup &&
-                    preference.Channel == SupportNotificationChannel.Email)
-            orderby user.Id
-            select user).ToArrayAsync(ct);
-
-        var recipients = new List<SupportNotificationRecipient>();
-        var addresses = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var user in users)
+        if (ticket is null || !await QueueNotificationEligibility.IsCurrentAsync(db, ticket, transition, ct))
         {
-            if (!string.IsNullOrWhiteSpace(user.Email) && await CanReadAsync(ticket, user.Id, ct) && addresses.Add(user.Email.Trim()))
-                recipients.Add(new SupportNotificationRecipient(user.Id, user.Name, user.Email.Trim(), groupId, group.Name));
+            transition.NotificationResolutionCode = "StaleAssignment";
         }
-        await notifications.NotifyTicketAssignedToSupportGroupAsync(ticket, transitionId, recipients, ct);
-        await transaction.CommitAsync(ct);
+        else
+        {
+            var result = await eligibility.ResolveAsync(ticket, ct, assignmentUtc: transition.OccurredUtc);
+            if (result.Recipients.Count > 0)
+                await notifications.NotifyTicketAssignedToSupportGroupAsync(ticket, transition.Id, result.Recipients, ct);
+            transition.NotificationResolutionCode = result.ReasonCode ?? "Queued";
+        }
+
+        await db.SaveChangesAsync(ct);
+        await QueueAssignmentTimeline.RefreshAsync(db, transitionId, $"assignment-email:{transitionId}:resolved", DateTimeOffset.UtcNow, ct);
+        await db.SaveChangesAsync(ct);
+        if (transaction is not null) await transaction.CommitAsync(ct);
     }
 
     public async Task<IngressEmailEffect?> AuthorizeDeliveryAsync(IngressEmailEffect email, CancellationToken ct)
@@ -51,6 +43,7 @@ public sealed class TicketQueueNotificationProcessor(
         var ticket = await LoadTicketAsync(email.TicketId, ct);
         var supportDelivery = email.SupportDeliveryId == null ? null : await db.SupportNotificationDeliveries.AsNoTracking()
             .SingleOrDefaultAsync(delivery => delivery.Id == email.SupportDeliveryId, ct);
+        if (email.SupportDeliveryId != null && supportDelivery == null) return null;
         if (ticket == null) return supportDelivery?.QueueTransitionId == null ? email : null;
         if (ticket is RequestTask task)
         {
@@ -58,9 +51,9 @@ public sealed class TicketQueueNotificationProcessor(
             if (ticket is not Request || ticket.OrganizationId != task.OrganizationId) return null;
         }
         if (supportDelivery?.EventType == SupportNotificationEventType.TicketAssignedToSupportGroup)
-            return email.Recipients is [var recipient] && email.Cc is [] && email.Bcc is [] &&
+            return email.Recipients is [var recipient] && email.Cc is null or [] && email.Bcc is [] &&
                 string.Equals(recipient, supportDelivery.RecipientEmail, StringComparison.OrdinalIgnoreCase) &&
-                await QueueRecipientStillAuthorizedAsync(ticket, supportDelivery, ct) ? email : null;
+                await eligibility.CanDeliverAsync(ticket, supportDelivery, ct) ? email : null;
         if (supportDelivery?.EventType == SupportNotificationEventType.TicketAssigned &&
             ticket.AssignedSupportGroupId != null && ticket.AssignedToId != supportDelivery.RecipientUserId)
             return null;
@@ -69,27 +62,6 @@ public sealed class TicketQueueNotificationProcessor(
             return null;
 
         return await FilterRecipientsAsync(ticket, email, supportDelivery != null, ct);
-    }
-
-    private async Task<bool> QueueRecipientStillAuthorizedAsync(Ticket ticket, SupportNotificationDelivery delivery, CancellationToken ct)
-    {
-        if (delivery.QueueTransitionId == null || delivery.RecipientUserId == null || ticket.AssignedSupportGroupId == null ||
-            ticket.OrganizationId == null || delivery.TicketId != ticket.Id)
-            return false;
-        var transition = await db.TicketQueueTransitions.AsNoTracking()
-            .SingleOrDefaultAsync(row => row.Id == delivery.QueueTransitionId, ct);
-        if (transition == null || !await IsCurrentAsync(ticket, transition, ct) ||
-            !await TicketQueueAssignment.Destinations(db, ticket.OrganizationId).AnyAsync(group => group.Id == ticket.AssignedSupportGroupId, ct) ||
-            !await HasRuleAsync(ticket.OrganizationId, ticket.AssignedSupportGroupId, ct))
-            return false;
-        var member = await db.SupportGroupMembers.AnyAsync(row => row.SupportGroupId == ticket.AssignedSupportGroupId &&
-            row.UserId == delivery.RecipientUserId && row.IsEnabled, ct);
-        var currentRecipient = await db.Users.AnyAsync(user => user.Id == delivery.RecipientUserId && !user.IsDeleted &&
-            user.Email.ToLower() == delivery.RecipientEmail.ToLower(), ct);
-        var optedOut = await db.UserSupportNotificationPreferences.AnyAsync(preference => preference.UserId == delivery.RecipientUserId &&
-            preference.EventType == SupportNotificationEventType.TicketAssignedToSupportGroup &&
-            preference.Channel == SupportNotificationChannel.Email && !preference.IsEnabled, ct);
-        return member && currentRecipient && !optedOut && await CanReadAsync(ticket, delivery.RecipientUserId, ct);
     }
 
     private async Task<IngressEmailEffect?> FilterRecipientsAsync(
@@ -133,17 +105,4 @@ public sealed class TicketQueueNotificationProcessor(
     private Task<Ticket?> LoadTicketAsync(string id, CancellationToken ct) =>
         db.Tickets.IgnoreQueryFilters().AsNoTracking().SingleOrDefaultAsync(row => row.Id == id, ct);
 
-    private async Task<bool> CanReadAsync(Ticket ticket, string userId, CancellationToken ct) =>
-        await AssigneeQueries.ResolveAccountAccessAsync(db, accessService, userId, ct) is { } access &&
-        TicketAccessPolicy.CanReadStaffContent(access, ticket);
-
-    private Task<bool> HasRuleAsync(string organizationId, string groupId, CancellationToken ct) =>
-        db.SupportNotificationSubscriptions.AnyAsync(rule => rule.IsEnabled && rule.CustomerOrganizationId == organizationId &&
-            rule.RecipientType == SupportNotificationRecipientType.SupportGroup && rule.RecipientId == groupId &&
-            rule.EventType == SupportNotificationEventType.TicketAssignedToSupportGroup && rule.Channel == SupportNotificationChannel.Email, ct);
-
-    private async Task<bool> IsCurrentAsync(Ticket ticket, TicketQueueTransition transition, CancellationToken ct) =>
-        ticket.Id == transition.TicketId && ticket.OrganizationId == transition.OrganizationId &&
-        ticket.AssignedSupportGroupId == transition.AssignedSupportGroupId && TicketAccessPolicy.Module(ticket) == transition.TicketType &&
-        !await db.TicketQueueTransitions.AnyAsync(row => row.TicketId == ticket.Id && row.AssignmentVersion > transition.AssignmentVersion, ct);
 }

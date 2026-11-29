@@ -135,6 +135,7 @@ public static class DependencyInjection
         services.AddScoped<ISupportNotificationRecipientResolver, SupportNotificationRecipientResolver>();
         services.AddScoped<ISupportNotificationService, SupportNotificationService>();
         services.AddScoped<Helpdesk.Infrastructure.Ticketing.TicketQueueNotificationProcessor>();
+        services.AddScoped<Helpdesk.Infrastructure.Ticketing.QueueNotificationEligibility>();
         services.AddScoped<ISupportNotificationBootstrapper, SupportNotificationBootstrapper>();
         services.AddSingleton<TicketAttachmentFileStore>();
         services.AddHostedService(sp => sp.GetRequiredService<TicketAttachmentFileStore>());

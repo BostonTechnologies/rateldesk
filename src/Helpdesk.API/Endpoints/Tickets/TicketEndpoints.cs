@@ -25,12 +25,9 @@ public static class TicketEndpoints
             if (failure is not null) return failure;
             var profile = await access.ResolveAsync(context.User, ct);
             var events = db.TicketTimelineEvents.AsNoTracking().Where(item => item.TicketId == ticketId);
-            if (profile.HasRestrictedWorkforceAccess)
-            {
-                var ticket = await db.Tickets.IgnoreQueryFilters().AsNoTracking().SingleOrDefaultAsync(item => item.Id == ticketId, ct);
-                if (ticket is null || !TicketAccessPolicy.CanRead(profile, ticket)) return Results.NotFound();
-                events = TicketTimelineAccess.Filter(events, TicketAccessPolicy.CanReadStaffContent(profile, ticket), true);
-            }
+            var ticket = await db.Tickets.IgnoreQueryFilters().AsNoTracking().SingleOrDefaultAsync(item => item.Id == ticketId, ct);
+            if (ticket is null || !TicketAccessPolicy.CanRead(profile, ticket)) return Results.NotFound();
+            events = TicketTimelineAccess.Filter(events, TicketAccessPolicy.CanReadStaffContent(profile, ticket), profile.HasRestrictedWorkforceAccess);
             return Results.Ok(await events.CountAsync(ct));
         }).WithMetadata(new QueueAwareEndpoint());
 

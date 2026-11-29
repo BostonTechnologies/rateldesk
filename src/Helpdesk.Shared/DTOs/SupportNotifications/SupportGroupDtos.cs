@@ -9,6 +9,9 @@ public class SupportGroupDto
     public string Name { get; set; } = string.Empty;
     public string? Description { get; set; }
     public bool IsEnabled { get; set; }
+    public bool NotifyMembersOnAssignment { get; set; }
+    public bool HasAssignmentNotificationRule { get; set; }
+    public bool AssignmentNotificationsActive { get; set; }
     public DateTimeOffset CreatedUtc { get; set; }
     public DateTimeOffset? UpdatedUtc { get; set; }
 }
@@ -23,6 +26,7 @@ public class CreateSupportGroupDto
 
     public string? Description { get; set; }
     public bool IsEnabled { get; set; } = true;
+    public bool NotifyMembersOnAssignment { get; set; } = true;
 }
 
 public class UpdateSupportGroupDto
@@ -35,4 +39,5 @@ public class UpdateSupportGroupDto
 
     public string? Description { get; set; }
     public bool IsEnabled { get; set; } = true;
+    public bool? NotifyMembersOnAssignment { get; set; }
 }

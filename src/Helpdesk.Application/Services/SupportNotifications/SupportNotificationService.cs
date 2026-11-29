@@ -26,7 +26,7 @@ public sealed class SupportNotificationService(
 {
     private const string TicketCreatedUnassignedTemplate = "SupportTicketCreatedUnassigned";
     private const string TicketAssignedTemplate = "SupportTicketAssigned";
-    private const string TicketAssignedToSupportGroupTemplate = "SupportTicketAssignedToSupportGroup";
+    public const string TicketAssignedToSupportGroupTemplate = "SupportTicketAssignedToSupportGroup";
 
     private readonly string _publicWebAppUrl = configuration["PublicWebAppUrl"] ?? string.Empty;
 
@@ -130,7 +130,7 @@ public sealed class SupportNotificationService(
             {
                 await deliveries.CreateAsync(delivery);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (queueTransitionId is null)
             {
                 logger.LogWarning(
                     ex,
@@ -159,7 +159,7 @@ public sealed class SupportNotificationService(
                 .FirstOrDefault(x => string.Equals(x.Name, templateName, StringComparison.Ordinal));
             if (template is null)
             {
-                throw new InvalidOperationException($"Email template '{templateName}' was not found.");
+                throw new MissingSupportTemplateException(templateName);
             }
 
             var layout = await layoutResolver.ResolveAsync(template.LayoutId, ct);
@@ -202,11 +202,19 @@ public sealed class SupportNotificationService(
             delivery.UpdatedUtc = delivery.SentUtc;
             await deliveries.UpdateAsync(delivery);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (delivery.QueueTransitionId is null || !ct.IsCancellationRequested)
         {
             delivery.Status = SupportNotificationDeliveryStatus.Failed;
             delivery.FailedUtc = DateTimeOffset.UtcNow;
             delivery.UpdatedUtc = delivery.FailedUtc;
+            if (delivery.QueueTransitionId is not null)
+            {
+                delivery.FailureReason = ex is MissingSupportTemplateException ? "MissingAssignmentTemplate" : "AssignmentEmailQueueFailed";
+                await deliveries.UpdateAsync(delivery);
+                logger.LogWarning("Group assignment email could not be queued. DeliveryId={DeliveryId} Code={Code}",
+                    delivery.Id, delivery.FailureReason);
+                return;
+            }
             delivery.FailureReason = ex.Message;
             try
             {
@@ -228,6 +236,9 @@ public sealed class SupportNotificationService(
                 recipient.Email);
         }
     }
+
+    private sealed class MissingSupportTemplateException(string name)
+        : InvalidOperationException($"Email template '{name}' was not found.");
 
     private async Task<EmailTemplateContext> BuildContextAsync(
         Ticket ticket,

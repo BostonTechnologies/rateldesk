@@ -294,7 +294,8 @@ test('mailbox lifecycle acceptance: published Web/API receives, sends and thread
     role: 'Technician', organizationId: selected!.organizationId
   });
   const supportGroup = await postAdmin('/api/v1/support/groups/', {
-    owningOrganizationId: selected!.organizationId, name: 'Fixture cross-tenant coverage', isEnabled: true
+    owningOrganizationId: selected!.organizationId, name: 'Fixture cross-tenant coverage', isEnabled: true,
+    notifyMembersOnAssignment: false
   });
   await postAdmin(`/api/v1/support/groups/${supportGroup.id}/members/`, {
     userId: outsideRecipient.id, isEnabled: true

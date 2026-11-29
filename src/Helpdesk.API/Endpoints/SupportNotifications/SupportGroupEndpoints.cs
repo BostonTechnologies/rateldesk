@@ -2,11 +2,14 @@ using System.Data;
 using System.Security.Claims;
 using Helpdesk.API.Endpoints.Ticketing;
 using Helpdesk.Infrastructure.Persistence;
+using Helpdesk.Infrastructure.Ticketing;
 using Helpdesk.Shared.Auth;
 using Helpdesk.Shared.DTOs.SupportNotifications;
 using Helpdesk.Shared.Models;
 using Helpdesk.Shared.Services;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace Helpdesk.API.Endpoints.SupportNotifications;
 
@@ -31,11 +34,11 @@ public static class SupportGroupEndpoints
                 var owner = owningOrganizationId.Trim().ToLowerInvariant();
                 groups = groups.Where(item => item.OwningOrganizationId.ToLower() == owner);
             }
-            var items = await groups
+            var items = await Project(db, groups)
                 .OrderBy(x => x.OwningOrganizationId)
                 .ThenBy(x => x.Name)
                 .ToListAsync(ct);
-            return Results.Ok(items.Select(ToDto));
+            return Results.Ok(items);
         });
 
         group.MapGet("/{id}", async (string id, HelpdeskDbContext db, ClaimsPrincipal actor,
@@ -43,8 +46,8 @@ public static class SupportGroupEndpoints
         {
             var access = await accessService.ResolveAsync(actor, ct);
             if (!CanManageGroups(access, actor)) return Results.Forbid();
-            var item = await ManagedGroups(db, access).AsNoTracking().SingleOrDefaultAsync(candidate => candidate.Id == id, ct);
-            return item is null ? Results.NotFound() : Results.Ok(ToDto(item));
+            var item = await Project(db, ManagedGroups(db, access)).SingleOrDefaultAsync(candidate => candidate.Id == id, ct);
+            return item is null ? Results.NotFound() : Results.Ok(item);
         });
 
         group.MapPost("/", async (CreateSupportGroupDto dto, HelpdeskDbContext db, ClaimsPrincipal actor,
@@ -61,12 +64,16 @@ public static class SupportGroupEndpoints
                 OwningOrganizationId = dto.OwningOrganizationId.Trim(),
                 Name = dto.Name.Trim(),
                 Description = string.IsNullOrWhiteSpace(dto.Description) ? null : dto.Description.Trim(),
-                IsEnabled = dto.IsEnabled
+                IsEnabled = dto.IsEnabled,
+                NotifyMembersOnAssignment = dto.NotifyMembersOnAssignment
             };
             db.SupportGroups.Add(created);
+            db.SupportNotificationSubscriptions.Add(AssignmentNotificationRules.NewRule(
+                created.Id, created.OwningOrganizationId, dto.NotifyMembersOnAssignment));
             RecordChange(db, actor, created.Id, "Created support group.");
             await db.SaveChangesAsync(ct);
-            return Results.Created($"/api/v1/support/groups/{created.Id}", ToDto(created));
+            var saved = await Project(db, db.SupportGroups).SingleAsync(group => group.Id == created.Id, ct);
+            return Results.Created($"/api/v1/support/groups/{created.Id}", saved);
         });
 
         group.MapPut("/{id}", async (string id, UpdateSupportGroupDto dto, HelpdeskDbContext db, ClaimsPrincipal actor,
@@ -81,7 +88,8 @@ public static class SupportGroupEndpoints
                 return error;
 
             var ownerId = dto.OwningOrganizationId.Trim();
-            if (existing.OwningOrganizationId != ownerId &&
+            var ownerChanged = existing.OwningOrganizationId != ownerId;
+            if (ownerChanged &&
                 (await IsReferencedAsync(db, id, ct) || await db.SupportGroupMembers.AnyAsync(member => member.SupportGroupId == id, ct)))
             {
                 return Results.Conflict(new { message = "A support group with existing ticket, role, membership or coverage references must retain its owning organization." });
@@ -97,8 +105,21 @@ public static class SupportGroupEndpoints
             existing.Description = string.IsNullOrWhiteSpace(dto.Description) ? null : dto.Description.Trim();
             existing.IsEnabled = dto.IsEnabled;
             existing.UpdatedUtc = DateTimeOffset.UtcNow;
+            if (ownerChanged)
+            {
+                db.SupportNotificationSubscriptions.RemoveRange(await AssignmentNotificationRules.Rules(db)
+                    .Where(row => row.RecipientId == id).ToListAsync(ct));
+                existing.NotifyMembersOnAssignment = dto.NotifyMembersOnAssignment ?? existing.NotifyMembersOnAssignment;
+                if (existing.NotifyMembersOnAssignment is { } enabled)
+                    db.SupportNotificationSubscriptions.Add(AssignmentNotificationRules.NewRule(id, ownerId, enabled));
+            }
+            else if (dto.NotifyMembersOnAssignment is { } enabled)
+            {
+                await AssignmentNotificationRules.SetGroupPolicyAsync(db, existing, enabled, ct);
+                RecordChange(db, actor, id, enabled ? "Enabled group assignment email." : "Disabled group assignment email.");
+            }
             await db.SaveChangesAsync(ct);
-            return Results.Ok(ToDto(existing));
+            return Results.Ok(await Project(db, db.SupportGroups).SingleAsync(group => group.Id == id, ct));
         });
 
         group.MapDelete("/{id}", async (string id, HelpdeskDbContext db, ClaimsPrincipal actor,
@@ -111,6 +132,8 @@ public static class SupportGroupEndpoints
             if (await IsReferencedAsync(db, id, ct))
                 return Results.Conflict(new { message = "Remove ticket assignments, role references and coverage before deleting this support group." });
 
+            db.SupportNotificationSubscriptions.RemoveRange(await AssignmentNotificationRules.Rules(db)
+                .Where(row => row.RecipientId == id).ToListAsync(ct));
             db.SupportGroups.Remove(existing);
             RecordChange(db, actor, id, "Deleted support group.");
             await db.SaveChangesAsync(ct);
@@ -145,11 +168,21 @@ public static class SupportGroupEndpoints
                 await transaction.CommitAsync(http.RequestAborted);
             return result;
         }
-        catch (Exception error) when (TicketQueueEndpoints.IsConcurrentWrite(error) || TicketQueueEndpoints.IsConcurrentWrite(error.InnerException))
+        catch (Exception error) when (TicketQueueEndpoints.IsConcurrentWrite(error.GetBaseException()) ||
+            IsDuplicateAssignmentRule(error.GetBaseException()))
         {
             return Results.Conflict(new { message = "The support group or its authorization changed. Refresh and try again." });
         }
     }
+
+    private static bool IsDuplicateAssignmentRule(Exception? error) => error switch
+    {
+        PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: { } name } =>
+            name.StartsWith("IX_SupportNotificationSubscriptions_CustomerOrganizationId_", StringComparison.Ordinal),
+        SqliteException { SqliteExtendedErrorCode: 2067 } sqlite => sqlite.Message.Contains(
+            "SupportNotificationSubscriptions.CustomerOrganizationId, SupportNotificationSubscriptions.RecipientId", StringComparison.Ordinal),
+        _ => false
+    };
 
     private static async Task<bool> IsReferencedAsync(HelpdeskDbContext db, string id, CancellationToken ct) =>
         await db.Tickets.IgnoreQueryFilters().AnyAsync(ticket => ticket.AssignedSupportGroupId == id, ct) ||
@@ -175,14 +208,22 @@ public static class SupportGroupEndpoints
             Message = message
         });
 
-    private static SupportGroupDto ToDto(SupportGroup source) => new()
+    private static IQueryable<SupportGroupDto> Project(HelpdeskDbContext db, IQueryable<SupportGroup> groups)
     {
-        Id = source.Id,
-        OwningOrganizationId = source.OwningOrganizationId,
-        Name = source.Name,
-        Description = source.Description,
-        IsEnabled = source.IsEnabled,
-        CreatedUtc = source.CreatedUtc,
-        UpdatedUtc = source.UpdatedUtc
-    };
+        var rules = AssignmentNotificationRules.Rules(db).Where(rule => !rule.IsAssignmentRuleDeleted);
+        var effective = AssignmentNotificationRules.EffectiveRules(db);
+        return groups.AsNoTracking().Select(source => new SupportGroupDto
+        {
+            Id = source.Id,
+            OwningOrganizationId = source.OwningOrganizationId,
+            Name = source.Name,
+            Description = source.Description,
+            IsEnabled = source.IsEnabled,
+            NotifyMembersOnAssignment = source.NotifyMembersOnAssignment ?? rules.Any(rule => rule.RecipientId == source.Id && rule.IsEnabled),
+            HasAssignmentNotificationRule = rules.Any(rule => rule.RecipientId == source.Id),
+            AssignmentNotificationsActive = effective.Any(rule => rule.RecipientId == source.Id),
+            CreatedUtc = source.CreatedUtc,
+            UpdatedUtc = source.UpdatedUtc
+        });
+    }
 }

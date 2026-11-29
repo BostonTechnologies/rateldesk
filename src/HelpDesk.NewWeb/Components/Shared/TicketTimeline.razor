@@ -350,7 +350,9 @@
 
     private void InsertEvent(TicketTimelineEventDto item)
     {
-        if (activeTimelineFetch is not null) eventsDuringFetch[item.Id] = item;
+        if (activeTimelineFetch is not null &&
+            (!eventsDuringFetch.TryGetValue(item.Id, out var buffered) || !IsEarlierGroupOutcome(item, buffered)))
+            eventsDuringFetch[item.Id] = item;
         UpsertEvent(item);
     }
 
@@ -361,13 +363,16 @@
         var existingIndex = timeline.FindIndex(x => x.Id == item.Id);
         if (existingIndex >= 0)
         {
-            timeline[existingIndex] = item;
+            if (!IsEarlierGroupOutcome(item, timeline[existingIndex])) timeline[existingIndex] = item;
         }
         else
         {
             timeline.Insert(0, item);
         }
     }
+
+    private static bool IsEarlierGroupOutcome(TicketTimelineEventDto incoming, TicketTimelineEventDto current) =>
+        incoming.GroupEmailUpdatedUtc < current.GroupEmailUpdatedUtc;
 
     private static bool IsSystemEvent(TicketTimelineEventDto e)
     {
@@ -381,6 +386,9 @@
         return e.EventType is TimelineEventType.EmailDelivery
             or TimelineEventType.StatusChange
             or TimelineEventType.AssignmentChange
+            or TimelineEventType.TechnicianAssignment
+            or TimelineEventType.SupportGroupAssignment
+            or TimelineEventType.SupportGroupAssignmentEmail
             or TimelineEventType.SystemNotification;
     }
 
@@ -495,6 +503,9 @@
             TimelineEventType.EmailDelivery when ev.EmailStatus == EmailDeliveryStatus.Pending => "Retrying Email Delivery",
             TimelineEventType.EmailDelivery => "Outbound Email",
             TimelineEventType.StatusChange => "Ticket Status Updated",
+            TimelineEventType.AssignmentChange or TimelineEventType.TechnicianAssignment => "Technician assignment",
+            TimelineEventType.SupportGroupAssignment => "Support group assignment",
+            TimelineEventType.SupportGroupAssignmentEmail => "Support group email",
             TimelineEventType.SystemNotification => "System Notification",
             _ => "System Event"
         };
@@ -502,6 +513,8 @@
 
     private string GetSystemSubtext(TicketTimelineEventDto ev)
     {
+        if (ev.EventType is TimelineEventType.SupportGroupAssignment or TimelineEventType.AssignmentChange or TimelineEventType.TechnicianAssignment)
+            return ev.CreatedByUserName;
         var recipients = GetRecipientList(ev);
         if (recipients.Count > 0)
             return $"Recipients: {string.Join(", ", recipients)}";
@@ -518,6 +531,9 @@
             TimelineEventType.EmailDelivery when ev.EmailStatus == EmailDeliveryStatus.Pending => Icons.Material.Filled.Refresh,
             TimelineEventType.EmailDelivery => Icons.Material.Filled.Email,
             TimelineEventType.StatusChange => Icons.Material.Filled.Update,
+            TimelineEventType.AssignmentChange or TimelineEventType.TechnicianAssignment => Icons.Material.Filled.Person,
+            TimelineEventType.SupportGroupAssignment => Icons.Material.Filled.Groups,
+            TimelineEventType.SupportGroupAssignmentEmail => Icons.Material.Filled.Email,
             TimelineEventType.SystemNotification => Icons.Material.Filled.Notifications,
             _ => Icons.Material.Filled.Info
         };
@@ -531,6 +547,10 @@
             TimelineEventType.EmailDelivery when ev.EmailStatus == EmailDeliveryStatus.Failed => Color.Error,
             TimelineEventType.EmailDelivery when ev.EmailStatus == EmailDeliveryStatus.Pending => Color.Warning,
             TimelineEventType.EmailDelivery => Color.Info,
+            TimelineEventType.SupportGroupAssignmentEmail when ev.GroupEmailOutcome == SupportGroupEmailOutcome.Accepted => Color.Success,
+            TimelineEventType.SupportGroupAssignmentEmail when ev.GroupEmailOutcome == SupportGroupEmailOutcome.Failed => Color.Error,
+            TimelineEventType.SupportGroupAssignmentEmail when ev.GroupEmailOutcome is SupportGroupEmailOutcome.Pending or
+                SupportGroupEmailOutcome.Partial or SupportGroupEmailOutcome.NeedsReview => Color.Warning,
             TimelineEventType.SystemNotification => Color.Warning,
             _ => Color.Default
         };

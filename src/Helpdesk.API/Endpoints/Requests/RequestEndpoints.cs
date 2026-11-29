@@ -368,7 +368,7 @@ public static class RequestEndpoints
                 entity.Attachments = dto.Attachments.ToList();
 
             if (groupId != null && queueActor != null)
-                TicketQueueAssignment.Stage(db, entity, groupId, entity.AssignedToId, queueActor, null, DateTime.UtcNow);
+                await TicketQueueAssignment.StageAsync(db, entity, groupId, entity.AssignedToId, queueActor, null, DateTime.UtcNow, token);
 
             var created = await repo.CreateAsync(entity);
             try
@@ -1415,7 +1415,7 @@ public static class RequestEndpoints
             canReadInternalRequest = TicketAccessPolicy.CanReadStaffContent(current.Access!, current.Ticket!);
             restricted = current.Access!.HasRestrictedWorkforceAccess;
             return true;
-        }, item => TicketTimelineAccess.Includes(item.EventType, canReadInternalRequest, restricted),
+        }, item => TicketTimelineAccess.Includes(item, canReadInternalRequest, restricted),
             loggerFactory.CreateLogger("RequestEndpoints"), ct, item => TicketTimelineAccess.Project(item, restricted));
     }
 

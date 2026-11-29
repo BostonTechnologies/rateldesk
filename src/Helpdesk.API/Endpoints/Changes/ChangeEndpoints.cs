@@ -314,8 +314,8 @@ public static partial class ChangeEndpoints
                 entity.Attachments = dto.Attachments.ToList();
 
             if (groupId != null && queueActor != null)
-                TicketQueueAssignment.Stage(db, entity, groupId, string.IsNullOrWhiteSpace(dto.ImplementorUserId) ? null : dto.ImplementorUserId.Trim(),
-                    queueActor, null, DateTime.UtcNow);
+                await TicketQueueAssignment.StageAsync(db, entity, groupId, string.IsNullOrWhiteSpace(dto.ImplementorUserId) ? null : dto.ImplementorUserId.Trim(),
+                    queueActor, null, DateTime.UtcNow, token);
 
             var created = await repo.CreateAsync(entity);
             try
@@ -1553,7 +1553,7 @@ public static partial class ChangeEndpoints
                     while (reader.TryRead(out var evt))
                     {
                         if (!await RefreshScopeAsync()) return;
-                        if (!TicketTimelineAccess.Includes(evt.EventType, canReadInternalChange, restricted))
+                        if (!TicketTimelineAccess.Includes(evt, canReadInternalChange, restricted))
                         {
                             continue;
                         }

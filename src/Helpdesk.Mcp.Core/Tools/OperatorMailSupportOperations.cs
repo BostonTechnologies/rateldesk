@@ -150,7 +150,7 @@ internal static class OperatorMailSupportOperations
         yield return new("helpdesk_support", "set_my_preference", "PUT", support + "/notification-preferences/", BodyType: typeof(OperatorSupportPreference), Authority: "NotificationAccess for the authenticated caller", Description: "Update one of the authenticated caller's preferences; the server selects the caller identity.");
         yield return new("helpdesk_support", "user_preferences", "GET", support + "/users/{userId}/notification-preferences/", Description: "Read one selected user's notification preferences under administrator authority.");
         yield return new("helpdesk_support", "set_user_preference", "PUT", support + "/users/{userId}/notification-preferences/", BodyType: typeof(OperatorSupportPreference), Description: "Update a selected user's preference under administrator authority; the route determines the target user.");
-        yield return new("helpdesk_support", "recipient_preview", "GET", support + "/organizations/{organizationId}/recipient-preview", QueryType: typeof(OperatorSupportRecipientQuery), Description: "Resolve the actual recipients for one organization event without sending mail.");
+        yield return new("helpdesk_support", "recipient_preview", "GET", support + "/organizations/{organizationId}/recipient-preview", QueryType: typeof(OperatorSupportRecipientQuery), Description: "Preview eligible recipients. For group assignment email, select the destination group and ticket module or provide the current ticket ID.");
         yield return new("helpdesk_support", "bootstrap_defaults", "POST", support + "/bootstrap/defaults", Description: "Ensure the instance's default support configuration using the canonical idempotent bootstrapper.");
     }
 
@@ -348,7 +348,8 @@ internal sealed record OperatorEmailTemplateSampleContext
 internal sealed record OperatorSupportGroupQuery([property: MaxLength(200)] string? OwningOrganizationId = null);
 internal sealed record OperatorSupportOrganizationQuery([property: MaxLength(200)] string? CustomerOrganizationId = null);
 internal sealed record OperatorSupportPreference(SupportNotificationEventType EventType, SupportNotificationChannel Channel, bool IsEnabled);
-internal sealed record OperatorSupportRecipientQuery([property: Required] SupportNotificationEventType EventType);
+internal sealed record OperatorSupportRecipientQuery([property: Required] SupportNotificationEventType EventType,
+    string? SupportGroupId = null, TicketType? TicketType = null, string? TicketId = null);
 internal sealed record OperatorPauseSla([property: Required, MaxLength(200)] string Reason);
 internal sealed record OperatorSlaComplianceQuery(
     [property: Required] DateTimeOffset FromUtc, [property: Required] DateTimeOffset ToUtc,

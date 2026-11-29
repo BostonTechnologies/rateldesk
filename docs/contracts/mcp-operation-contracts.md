@@ -7,7 +7,7 @@ credential requirements, authority, identifiers and prerequisites. The API
 resolves live access; discovery does not grant permission. These MCP contracts
 apply to stdio and HTTP transports against the same product version; the
 [CLI guide](../integrations/cli-stdio.md) describes command-line syntax.
-The current catalog revision `2026-11-27.ticket-queues-v37` contains 400
+The current catalog revision `2026-11-29.support-group-email-v38` contains 400
 operations on 37 tools. The retained [inventory delta](mcp-operation-inventory-delta-beta13.json)
 compares the complete [beta.10 source catalog](mcp-operation-catalog-beta10.json)
 with beta.11 at revision `2026-10-25.beta11-contracts-v25`: all 389 prior
@@ -51,6 +51,11 @@ and assignment versions with a named destination or explicit null for Main
 Queue. The server checks both ends and any individual assignee for every
 ticket. Send `confirm:true` to apply the assignment.
 [Ticket queue query and assignment contracts](ticket-list-queries.md#ticket-queues)
+
+On `helpdesk_support` group creation, `notifyMembersOnAssignment` defaults to
+true. Omitting it on update preserves the saved policy. For
+`recipient_preview` with `TicketAssignedToSupportGroup`, send `supportGroupId`
+and `ticketType`, or use `ticketId` to preview that ticket's current assignment.
 
 ## Requests, previews and effects
 

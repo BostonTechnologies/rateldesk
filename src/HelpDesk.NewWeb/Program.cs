@@ -478,6 +478,7 @@ app.MapScalarApiReference(
     }).AllowAnonymous();
 
 app.MapReverseProxy().AllowAnonymous();
+app.MapSupportRoutingBrowserApi();
 app.MapIntegrationPairingConsentEndpoints();
 
 app.MapMethods("/hangfire/{**path}", ["GET", "POST", "PUT", "DELETE", "HEAD"], async (

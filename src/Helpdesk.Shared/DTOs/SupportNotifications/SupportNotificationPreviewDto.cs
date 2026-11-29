@@ -17,4 +17,19 @@ public class SupportNotificationRecipientPreviewDto
     public SupportNotificationEventType EventType { get; set; }
     public SupportNotificationChannel Channel { get; set; }
     public List<SupportNotificationRecipientDto> Recipients { get; set; } = new();
+    public string? SupportGroupId { get; set; }
+    public TicketType? TicketType { get; set; }
+    public string? ReasonCode { get; set; }
+    public string[] ConfigurationIssues { get; set; } = [];
+    public List<SupportNotificationExclusionDto> Exclusions { get; set; } = [];
 }
+
+public sealed record SupportNotificationExclusionDto(string UserId, string? UserName, string ReasonCode);
+
+public sealed record GroupAssignmentAttemptDto(string TransitionId, string CustomerOrganizationId, string TicketId,
+    string? TrackingId, TicketType TicketType, string? SupportGroupId, string? SupportGroupName, DateTime OccurredUtc,
+    string? ProcessingState, int ProcessingAttempts, string? ReasonCode, SupportGroupEmailOutcome Outcome, string? Summary,
+    GroupAssignmentRecipientOutcomeDto[] Recipients);
+
+public sealed record GroupAssignmentRecipientOutcomeDto(
+    string Email, SupportNotificationDeliveryStatus Status, DateTimeOffset? AttemptedUtc, string? ReasonCode);

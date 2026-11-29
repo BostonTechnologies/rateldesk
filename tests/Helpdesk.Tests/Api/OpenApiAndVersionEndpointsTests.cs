@@ -163,15 +163,18 @@ public class OpenApiAndVersionEndpointsTests : IClassFixture<WebApplicationFacto
         // Paired automation readiness adds one administrator-only read operation.
         // Support group queues add four ticket operations, three role and workforce
         // operations, and six paired receiver and route-administration operations.
+        // Support group email adds one administrator-only assignment history lookup.
         // Debug also exposes the authorized /__debug/me endpoint. Keep both inventories
         // explicit so additions or omissions require a reviewed taxonomy update.
 #if DEBUG
         Assert.True(document.RootElement.GetProperty("paths").TryGetProperty("/__debug/me", out _));
-        Assert.Equal(559, operationCount);
+        Assert.Equal(560, operationCount);
 #else
-        Assert.Equal(558, operationCount);
+        Assert.Equal(559, operationCount);
 #endif
         var paths = document.RootElement.GetProperty("paths");
+        Assert.Equal("Support Coverage", paths.GetProperty("/api/v1/support/group-assignment-notifications")
+            .GetProperty("get").GetProperty("tags")[0].GetString());
         foreach (var lookupPath in new[]
         {
             "/api/v1/ai/chat/organizations/search",

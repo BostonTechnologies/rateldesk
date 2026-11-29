@@ -4,6 +4,7 @@
 @implements IAsyncDisposable
 @using HelpDesk.NewWeb.Models
 @using HelpDesk.NewWeb.Services
+@using HelpDesk.NewWeb.Components.Pages.Admin.SupportNotifications
 @using Helpdesk.Shared.DTOs.Notification
 @using Microsoft.AspNetCore.Components
 @using Microsoft.Extensions.Options
@@ -17,6 +18,7 @@
 @inject IJSRuntime JS
 @inject IOptions<NotificationPageOptions> NotificationOptions
 @inject ISnackbar Snackbar
+@inject ILogger<Notifications> Logger
 
 <PageTitle>Notifications</PageTitle>
 
@@ -40,6 +42,17 @@
             </MudChip>
         </MudStack>
     </MudStack>
+
+    <AuthorizeView Roles="HelpdeskAdmin">
+        <MudExpansionPanels Class="mb-3">
+            <MudExpansionPanel Text="Support group assignment email" @bind-Expanded="showAssignmentEmail">
+                @if (showAssignmentEmail)
+                {
+                    <GroupAssignmentAttempts />
+                }
+            </MudExpansionPanel>
+        </MudExpansionPanels>
+    </AuthorizeView>
 
     <MudStack Row="true" Spacing="2" Class="mb-2 notification-metrics">
         <MudChip T="string" Variant="Variant.Outlined">24h on this page: @last24hCount</MudChip>
@@ -413,6 +426,7 @@
 </style>
 
 @code {
+    private bool showAssignmentEmail;
     private enum DrawerMode
     {
         None,
@@ -703,15 +717,20 @@
     {
         searchTerm = value;
         debounceCts?.Cancel();
-        debounceCts = new CancellationTokenSource();
+        using var cancellation = new CancellationTokenSource();
+        debounceCts = cancellation;
         try
         {
-            await Task.Delay(300, debounceCts.Token);
+            await Task.Delay(300, cancellation.Token);
             await ReloadTableAsync();
         }
-        catch (TaskCanceledException)
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
-            // ignore debounce cancellation
+            return;
+        }
+        finally
+        {
+            if (ReferenceEquals(debounceCts, cancellation)) debounceCts = null;
         }
     }
 
@@ -1189,9 +1208,9 @@
                     }
                 }
             }
-            catch
+            catch (JsonException)
             {
-                // Keep raw JSON visible even if payload parsing fails.
+                structuredFields.Clear();
             }
         }
 
@@ -1230,9 +1249,9 @@
         {
             await NotificationStream.StopAsync();
         }
-        catch
+        catch (Exception error)
         {
-            // ignore teardown exceptions
+            Logger.LogDebug("Notification stream stopped during teardown with {ErrorType}.", error.GetType().Name);
         }
         finally
         {

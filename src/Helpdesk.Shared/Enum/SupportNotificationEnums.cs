@@ -47,3 +47,16 @@ public enum SupportNotificationDeliveryStatus
     Failed = 2,
     Skipped = 3
 }
+
+public enum SupportGroupEmailOutcome
+{
+    Pending,
+    Accepted,
+    Partial,
+    Failed,
+    Suppressed,
+    Disabled,
+    NoEligibleRecipients,
+    NeedsReview,
+    Historical
+}

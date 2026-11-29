@@ -17,4 +17,5 @@ public sealed class TicketQueueTransition
     public required string ActorId { get; init; }
     public string? Reason { get; init; }
     public required DateTime OccurredUtc { get; init; }
+    public string? NotificationResolutionCode { get; set; }
 }
