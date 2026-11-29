@@ -34,7 +34,7 @@ for (const mode of [
     await page.getByRole('tab', { name: 'Support groups', exact: true }).click();
     await page.getByRole('button', { name: 'Add Group', exact: true }).click();
     let dialog = page.getByRole('dialog');
-    await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill(groupName);
+    await dialog.getByRole('textbox', { name: /^Name\s*\*?$/ }).fill(groupName);
     await expect(dialog.getByLabel(setting, { exact: true })).toBeChecked();
     await dialog.getByRole('button', { name: 'Save', exact: true }).press('Enter');
     const groupRow = page.getByRole('row', { name: new RegExp(groupName) });
@@ -63,7 +63,7 @@ for (const mode of [
     dialog = page.getByRole('dialog');
     await dialog.getByRole('combobox', { name: 'Event', exact: true }).click();
     await page.getByRole('option', { name: 'Ticket assigned to support group', exact: true }).click();
-    await dialog.getByRole('combobox', { name: 'Support group', exact: true }).click();
+    await dialog.getByRole('combobox', { name: /^Support group\s*\*?$/ }).click();
     await page.getByRole('option', { name: groupName, exact: true }).click();
     await dialog.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(ruleRow).toContainText('Enabled');
@@ -90,7 +90,7 @@ for (const mode of [
     await page.getByRole('tab', { name: /^Timeline/ }).click();
     await page.getByRole('button', { name: 'Move to queue', exact: true }).click();
     dialog = page.getByRole('dialog');
-    await dialog.getByRole('combobox', { name: 'Destination queue', exact: true }).fill(groupName);
+    await dialog.getByRole('combobox', { name: /^Destination queue\s*\*?$/ }).fill(groupName);
     await page.getByRole('option', { name: groupName, exact: true }).click();
     await dialog.getByRole('textbox', { name: 'Reason', exact: true }).fill('Synthetic gardening escalation');
     await dialog.getByRole('button', { name: 'Move ticket', exact: true }).click();

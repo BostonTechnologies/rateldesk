@@ -168,8 +168,8 @@ public static class SupportGroupEndpoints
                 await transaction.CommitAsync(http.RequestAborted);
             return result;
         }
-        catch (Exception error) when (TicketQueueEndpoints.IsConcurrentWrite(error) ||
-            TicketQueueEndpoints.IsConcurrentWrite(error.InnerException) || IsDuplicateAssignmentRule(error.InnerException))
+        catch (Exception error) when (TicketQueueEndpoints.IsConcurrentWrite(error.GetBaseException()) ||
+            IsDuplicateAssignmentRule(error.GetBaseException()))
         {
             return Results.Conflict(new { message = "The support group or its authorization changed. Refresh and try again." });
         }

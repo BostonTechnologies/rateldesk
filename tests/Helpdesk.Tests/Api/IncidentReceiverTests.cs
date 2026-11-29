@@ -128,8 +128,14 @@ public sealed class IncidentReceiverTests
             var outbox = scope.ServiceProvider.GetRequiredService<MailboxOutboxStore>();
             var claim = Assert.IsType<MailboxOutboxEffect>(await outbox.TryClaimAsync(failed.Id, "synthetic-queue-worker", default));
             Assert.True(await outbox.CompleteAsync(claim, false, "OutgoingDisabled", default, requiresReview: true));
+            var membership = await db.SupportGroupMembers.SingleAsync(member => member.UserId == "revoked-user");
+            membership.IsEnabled = false;
+            await db.SaveChangesAsync();
+            await Assert.ThrowsAsync<InvalidOperationException>(() => outbox.RetryForTimelineAsync(failed.DeliveryEventId!.Value, default));
+            membership.IsEnabled = true;
+            await db.SaveChangesAsync();
             Assert.True(await outbox.RetryForTimelineAsync(failed.DeliveryEventId!.Value, default));
-            (await db.SupportGroupMembers.SingleAsync(member => member.UserId == "revoked-user")).IsEnabled = false;
+            membership.IsEnabled = false;
             await db.SaveChangesAsync();
         }
         for (var cycle = 0; cycle < 4; cycle++)
@@ -149,6 +155,10 @@ public sealed class IncidentReceiverTests
                     Assert.Equal("TicketRecipientScopeChanged", revoked.FailureReason);
                 },
                 sent => { Assert.Equal("support@example.test", sent.RecipientEmail); Assert.True(sent.Status == SupportNotificationDeliveryStatus.Sent, sent.FailureReason); });
+            var summary = await db.TicketTimelineEvents.SingleAsync(row => row.QueueTransitionId == transition.Id &&
+                row.EventType == TimelineEventType.SupportGroupAssignmentEmail);
+            Assert.Equal(SupportGroupEmailOutcome.Partial, summary.GroupEmailOutcome);
+            Assert.Contains("1 of 2", summary.MessageText);
         }
 
         if (smtp == null) return;

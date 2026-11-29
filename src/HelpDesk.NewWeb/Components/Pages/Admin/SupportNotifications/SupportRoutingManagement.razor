@@ -94,7 +94,7 @@
                 </MudSelect>
                 @if (routingConcern == "coverage")
                 {
-                <OrganizationSupportCoveragePanel @key="selectedOrganizationId" BusyChanged="OnEditingChanged" SelectedOrganizationId="selectedOrganizationId"
+                <OrganizationSupportCoveragePanel @key="selectedOrganizationId" BusyChanged="OnEditingChanged" SelectedOrganizationId="@selectedOrganizationId"
                                                   Rows="coverageRows"
                                                   Organizations="organizations"
                                                   SupportGroups="supportGroups"
@@ -102,7 +102,7 @@
                 }
                 else
                 {
-                <SupportNotificationSubscriptionsPanel @key="selectedOrganizationId" BusyChanged="OnEditingChanged" SelectedOrganizationId="selectedOrganizationId"
+                <SupportNotificationSubscriptionsPanel @key="selectedOrganizationId" BusyChanged="OnEditingChanged" SelectedOrganizationId="@selectedOrganizationId"
                                                        Rows="subscriptionRows"
                                                        SupportGroups="supportGroups"
                                                        EligibleGroups="EligibleRuleGroups"
@@ -117,19 +117,19 @@
             <SupportGroupMembersPanel @key="selectedOrganizationId" BusyChanged="OnEditingChanged" Groups="supportGroups"
                                       Organizations="organizations"
                                       Users="users"
-                                      DefaultOwningOrganizationId="DefaultOwningOrganizationId"
+                                      DefaultOwningOrganizationId="@DefaultOwningOrganizationId"
                                       FixedOwnership="@(access?.IsHelpdeskAdmin != true)"
                                       OnChanged="ReloadRoutingDataAsync" />
         </MudTabPanel>
         @if (access?.IsHelpdeskAdmin != true)
         {
             <MudTabPanel Text="Coverage">
-                <OrganizationSupportCoveragePanel @key="selectedOrganizationId" BusyChanged="OnEditingChanged" SelectedOrganizationId="selectedOrganizationId"
+                <OrganizationSupportCoveragePanel @key="selectedOrganizationId" BusyChanged="OnEditingChanged" SelectedOrganizationId="@selectedOrganizationId"
                                                   Rows="coverageRows" Organizations="organizations" SupportGroups="coverageGroups"
                                                   OrganizationSearchUrl="@OrganizationSearchUrl" OnChanged="ReloadRoutingDataAsync" />
             </MudTabPanel>
             <MudTabPanel Text="Notification rules">
-                <SupportNotificationSubscriptionsPanel @key="selectedOrganizationId" BusyChanged="OnEditingChanged" SelectedOrganizationId="selectedOrganizationId"
+                <SupportNotificationSubscriptionsPanel @key="selectedOrganizationId" BusyChanged="OnEditingChanged" SelectedOrganizationId="@selectedOrganizationId"
                                                        Rows="subscriptionRows" SupportGroups="coverageGroups" EligibleGroups="EligibleRuleGroups"
                                                        AssignmentOnly="true" Loading="loading" ReconcileAsync="ReconcileRuleAsync" />
             </MudTabPanel>

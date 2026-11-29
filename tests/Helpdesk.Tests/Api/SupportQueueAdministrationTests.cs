@@ -91,6 +91,7 @@ public sealed class SupportQueueAdministrationTests
             using (response)
             {
                 if (response.StatusCode == HttpStatusCode.Conflict) continue;
+                Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
                 var rule = await response.Content.ReadFromJsonAsync<SupportNotificationSubscriptionDto>();
                 Assert.Equal(persisted.Id, rule?.Id);
             }

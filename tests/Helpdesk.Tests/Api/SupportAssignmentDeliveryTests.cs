@@ -34,23 +34,12 @@ public sealed class SupportAssignmentDeliveryTests
     [InlineData(true, TicketType.Change)]
     public async Task Api_created_group_sends_three_real_emails_and_one_timeline_outcome(bool postgres, TicketType module)
     {
+        const string issuer = "https://identity.example.test/application/o/queue-fixture";
         var mailpit = Environment.GetEnvironmentVariable("RATELDESK_QUEUE_TEST_MAILPIT_HTTP_URL");
         await using var smtp = mailpit is null ? new SmtpMailboxSenderTests.SmtpFixture(submissions: 3) : null;
         var smtpPort = smtp?.Port ?? int.Parse(Environment.GetEnvironmentVariable("RATELDESK_QUEUE_TEST_MAILPIT_SMTP_PORT")!,
             global::System.Globalization.CultureInfo.InvariantCulture);
-        await using var harness = await IncidentReceiverTests.Harness.CreateAsync(postgres, configureServices: services =>
-        {
-            services.AddAuthorization(options =>
-            {
-                options.AddPolicy("HelpdeskAdmin", policy => policy.RequireAuthenticatedUser());
-                options.AddPolicy("TicketReadAccess", policy => policy.RequireAuthenticatedUser());
-            });
-        }, configureApp: app =>
-        {
-            app.MapSupportGroupEndpoints(); app.MapOrganizationSupportCoverageEndpoints();
-            app.MapSupportNotificationSubscriptionEndpoints(); app.MapSupportGroupMemberEndpoints();
-            app.MapTicketQueueEndpoints(); app.MapTicketEndpoints(); app.MapWorkLogEndpoints();
-        });
+        await using var harness = await CreateHarnessAsync(postgres);
         var organization = harness.OrganizationId;
         using var groupResponse = await harness.AdminAsync(HttpMethod.Post, "/api/v1/support/groups/",
             new CreateSupportGroupDto { Name = "Gardening", OwningOrganizationId = organization });
@@ -80,12 +69,32 @@ public sealed class SupportAssignmentDeliveryTests
         await using (var scope = harness.App.Services.CreateAsyncScope())
         {
             var identity = scope.ServiceProvider.GetRequiredService<RatelDeskIdentityDbContext>();
-            identity.Users.AddRange(staff.Select(person => new ApplicationUser
-                { Id = person.Id, UserName = person.Id, IsEnabled = person.EnabledAccount }));
+            identity.Users.AddRange(staff.Where(person => person.Id != "gardening-lead").Select(person => new ApplicationUser
+            {
+                Id = person.Id == "gardening-manager" ? "hybrid-manager-account" : person.Id,
+                UserName = person.Id, IsEnabled = person.EnabledAccount
+            }));
+            var oidcAccount = await OidcApplicationAccount.ProvisionAdministratorAsync(identity, issuer, "gardening-lead", "Fixture OIDC lead");
+            oidcAccount.IsInstanceAdministrator = false;
             await identity.SaveChangesAsync();
             var db = scope.ServiceProvider.GetRequiredService<HelpdeskDbContext>();
             db.Users.AddRange(staff.Select(person => new User
                 { Id = person.Id, OrganizationId = organization, Email = person.Email, Name = person.Id }));
+            db.Customers.AddRange(
+                new Customer { Id = "oidc-contact", OrganizationId = organization, Name = "OIDC fixture", Email = expected[0] },
+                new Customer { Id = "hybrid-contact", OrganizationId = organization, Name = "Hybrid fixture", Email = expected[1] });
+            db.CustomerAuthLinks.AddRange(
+                new CustomerAuthLink
+                {
+                    CustomerId = "oidc-contact", DomainUserId = "gardening-lead", AuthProviderType = "Oidc",
+                    OidcIssuer = issuer, OidcSubject = "gardening-lead", InviteStatus = CustomerInviteStatus.Active
+                },
+                new CustomerAuthLink
+                {
+                    CustomerId = "hybrid-contact", DomainUserId = "gardening-manager", AuthProviderType = "Oidc",
+                    LocalAccountId = "hybrid-manager-account", OidcIssuer = issuer, OidcSubject = "gardening-manager",
+                    InviteStatus = CustomerInviteStatus.Active
+                });
             var role = new Role
             {
                 Key = "custom.gardening-readers", Name = "Gardening readers", OwnerOrganizationId = organization,
@@ -124,6 +133,15 @@ public sealed class SupportAssignmentDeliveryTests
         Assert.Equal(new[] { "AccountUnavailable", "DuplicateEmail", "EmailOptedOut", "InvalidEmail", "MembershipDisabled", "MissingTicketReadPermission" },
             preview.Exclusions.Select(item => item.ReasonCode).Order().ToArray());
         Assert.Empty(preview.ConfigurationIssues);
+
+        var otherModule = module == TicketType.Change ? TicketType.Incident : TicketType.Change;
+        using var otherPreviewResponse = await harness.AdminAsync(HttpMethod.Get,
+            $"/api/v1/support/organizations/{organization}/recipient-preview?eventType=TicketAssignedToSupportGroup&supportGroupId={group.Id}&ticketType={otherModule}");
+        otherPreviewResponse.EnsureSuccessStatusCode();
+        var otherPreview = Assert.IsType<SupportNotificationRecipientPreviewDto>(
+            await otherPreviewResponse.Content.ReadFromJsonAsync<SupportNotificationRecipientPreviewDto>());
+        Assert.Empty(otherPreview.Recipients);
+        Assert.Equal("NoEligibleRecipients", otherPreview.ReasonCode);
 
         var moduleName = module.ToString().ToLowerInvariant();
         var url = $"/api/v1/ticket-queues/{moduleName}/assignment";
@@ -184,7 +202,123 @@ public sealed class SupportAssignmentDeliveryTests
             Assert.Equal(expected, messages.SelectMany(message => message.GetProperty("To").EnumerateArray())
                 .Select(address => address.GetProperty("Address").GetString()).Order().ToArray());
         }
+
+        using var backToMain = await harness.AdminAsync(HttpMethod.Post, url,
+            move with { Tickets = [new("gardening-ticket", 1)], SupportGroupId = null, Reason = "Return to Main Queue" });
+        Assert.Equal(HttpStatusCode.NoContent, backToMain.StatusCode);
+        using var mainAttempts = await harness.AdminAsync(HttpMethod.Get,
+            $"/api/v1/support/group-assignment-notifications?customerOrganizationId={organization}");
+        mainAttempts.EnsureSuccessStatusCode();
+        var main = Assert.Single((await mainAttempts.Content.ReadFromJsonAsync<GroupAssignmentAttemptDto[]>())!,
+            row => row.SupportGroupId is null);
+        Assert.Equal(SupportGroupEmailOutcome.Suppressed, main.Outcome);
+        Assert.Equal("MainQueue", main.ReasonCode);
+        Assert.Null(main.ProcessingState);
+        Assert.Empty(main.Recipients);
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Processing_keeps_template_and_sender_failures_distinct_from_provider_acceptance(bool postgres)
+    {
+        await using var harness = await CreateHarnessAsync(postgres);
+        var organization = harness.OrganizationId;
+        using var created = await harness.AdminAsync(HttpMethod.Post, "/api/v1/support/groups/",
+            new CreateSupportGroupDto { Name = "Diagnostic fixture", OwningOrganizationId = organization });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var group = Assert.IsType<SupportGroupDto>(await created.Content.ReadFromJsonAsync<SupportGroupDto>());
+        const string ticketId = "assignment-outcome-ticket";
+        await using (var scope = harness.App.Services.CreateAsyncScope())
+        {
+            var identity = scope.ServiceProvider.GetRequiredService<RatelDeskIdentityDbContext>();
+            identity.Users.Add(new ApplicationUser { Id = "support-user", UserName = "support-user", IsEnabled = true });
+            await identity.SaveChangesAsync();
+            var db = scope.ServiceProvider.GetRequiredService<HelpdeskDbContext>();
+            db.Roles.Add(new Role
+            {
+                Key = "custom.diagnostic-incident-reader", Name = "Incident reader", OwnerOrganizationId = organization,
+                Permissions = [new RolePermission { Permission = "Incident.Read" }]
+            });
+            db.ScopedRoleAssignments.Add(new ScopedRoleAssignment
+                { UserId = "support-user", OrganizationId = organization, RoleKey = "custom.diagnostic-incident-reader" });
+            db.SupportGroupMembers.Add(new SupportGroupMember { SupportGroupId = group.Id, UserId = "support-user" });
+            db.Incidents.Add(new Incident { Id = ticketId, OrganizationId = organization, TrackingId = "QUEUE519-FAILURE", Title = "Synthetic diagnostic ticket" });
+            await db.SaveChangesAsync();
+        }
+
+        using var dispatcher = new MailboxOutboxDispatcher(harness.App.Services.GetRequiredService<IServiceScopeFactory>(),
+            NullLogger<MailboxOutboxDispatcher>.Instance);
+        await TransferAsync(group.Id, 0);
+        var missingTemplate = await DispatchAndReadAsync();
+        Assert.Equal("Completed", missingTemplate.ProcessingState);
+        Assert.Equal(SupportGroupEmailOutcome.Failed, missingTemplate.Outcome);
+        Assert.Equal("MissingAssignmentTemplate", Assert.Single(missingTemplate.Recipients).ReasonCode);
+
+        await using (var scope = harness.App.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<HelpdeskDbContext>();
+            db.EmailTemplates.Add(new EmailTemplate
+            {
+                Name = "SupportTicketAssignedToSupportGroup", Subject = "{{TicketRef}}",
+                HtmlContent = "<p><a href=\"{{TicketLink}}\">{{TicketRef}}</a></p>"
+            });
+            await db.SaveChangesAsync();
+        }
+        await TransferAsync(null, 1);
+        await TransferAsync(group.Id, 2);
+        var missingSender = await DispatchAndReadAsync();
+        Assert.Equal("Completed", missingSender.ProcessingState);
+        Assert.Equal(SupportGroupEmailOutcome.Failed, missingSender.Outcome);
+        Assert.Equal("NoEffectiveMailbox", Assert.Single(missingSender.Recipients).ReasonCode);
+
+        await TransferAsync(null, 3);
+        await TransferAsync(group.Id, 4);
+        foreach (var active in new[] { false, true })
+        {
+            using var updated = await harness.AdminAsync(HttpMethod.Put, $"/api/v1/support/groups/{group.Id}", new UpdateSupportGroupDto
+            {
+                OwningOrganizationId = organization, Name = group.Name, NotifyMembersOnAssignment = active
+            });
+            Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+        }
+        var invalidated = await DispatchAndReadAsync();
+        Assert.Equal(SupportGroupEmailOutcome.Suppressed, invalidated.Outcome);
+        Assert.Equal("ConfigurationChanged", invalidated.ReasonCode);
+        Assert.Empty(invalidated.Recipients);
+
+        async Task TransferAsync(string? destination, long version)
+        {
+            using var response = await harness.AdminAsync(HttpMethod.Post, "/api/v1/ticket-queues/incident/assignment",
+                new AssignTicketQueueDto([new(ticketId, version)], destination, QueueAssigneeAction.Keep, null, null));
+            Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        }
+
+        async Task<GroupAssignmentAttemptDto> DispatchAndReadAsync()
+        {
+            for (var cycle = 0; cycle < 5; cycle++) await dispatcher.DispatchBatchAsync();
+            using var response = await harness.AdminAsync(HttpMethod.Get,
+                $"/api/v1/support/group-assignment-notifications?customerOrganizationId={organization}&supportGroupId={group.Id}");
+            response.EnsureSuccessStatusCode();
+            var attempts = Assert.IsType<GroupAssignmentAttemptDto[]>(await response.Content.ReadFromJsonAsync<GroupAssignmentAttemptDto[]>());
+            return attempts[0];
+        }
+    }
+
+    private static Task<IncidentReceiverTests.Harness> CreateHarnessAsync(bool postgres) =>
+        IncidentReceiverTests.Harness.CreateAsync(postgres, configureServices: services =>
+        {
+            services.AddAuthorization(options =>
+            {
+                options.AddPolicy("HelpdeskAdmin", policy => policy.RequireAuthenticatedUser());
+                options.AddPolicy("TicketReadAccess", policy => policy.RequireAuthenticatedUser());
+            });
+        }, configureApp: app =>
+        {
+            app.MapSupportGroupEndpoints(); app.MapOrganizationSupportCoverageEndpoints();
+            app.MapSupportNotificationSubscriptionEndpoints(); app.MapSupportGroupMemberEndpoints();
+            app.MapTicketQueueEndpoints(); app.MapTicketEndpoints(); app.MapWorkLogEndpoints();
+        });
 
     private sealed record Member(string Id, string Email, SupportGroupMemberRole Role = SupportGroupMemberRole.Member,
         bool Membership = true, bool EnabledAccount = true, bool OptedOut = false, bool CanRead = true);
