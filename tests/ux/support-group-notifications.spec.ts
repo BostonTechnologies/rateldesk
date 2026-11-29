@@ -1,12 +1,12 @@
-import { expect, type Locator, type Page, test } from '@playwright/test';
+import { expect as baseExpect, type Locator, type Page, test } from '@playwright/test';
 import { assertNoHorizontalOverflow } from './auth';
 
 const ajax = { 'X-Requested-With': 'XMLHttpRequest' };
 const setting = 'Notify group members by email when a ticket is assigned to this group.';
+const expect = baseExpect.configure({ timeout: 15_000 });
 
 test.setTimeout(180_000);
 test.use({ actionTimeout: 25_000 });
-expect.configure({ timeout: 15_000 });
 
 for (const mode of [
   { theme: 'Light' as const, width: 1440, height: 900 },

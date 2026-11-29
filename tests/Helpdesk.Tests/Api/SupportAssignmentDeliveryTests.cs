@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
@@ -479,7 +480,7 @@ public sealed class SupportAssignmentDeliveryTests
 
     private sealed class GraphRecipientFixture : HttpMessageHandler
     {
-        public List<string> Recipients { get; } = [];
+        public ConcurrentQueue<string> Recipients { get; } = new();
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
@@ -488,7 +489,7 @@ public sealed class SupportAssignmentDeliveryTests
             if (!message.GetProperty("subject").GetString()!.StartsWith("Synthetic Graph assignment", StringComparison.Ordinal))
                 return new(HttpStatusCode.Accepted);
             var recipient = message.GetProperty("toRecipients")[0].GetProperty("emailAddress").GetProperty("address").GetString()!;
-            Recipients.Add(recipient);
+            Recipients.Enqueue(recipient);
             return recipient == "graph-accepted@example.test" ? new(HttpStatusCode.Accepted) : new(HttpStatusCode.Forbidden)
             {
                 Content = new StringContent("{\"error\":{\"code\":\"Authorization_RequestDenied\",\"message\":\"synthetic\"}}",
