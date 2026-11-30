@@ -1,0 +1,161 @@
+{
+  "v3QueueCapability": {
+    "method": "GET",
+    "path": "/api/v1/integrations/netratel/queue-capabilities",
+    "query": "",
+    "status": 200,
+    "sourceInstance": "89e369d2-d0e3-4133-9bf4-fe6cf54f24ed",
+    "result": {
+      "contractVersion": "rateldesk.incident-create.v3",
+      "sourceNamespaceId": "cbab852a-a157-4eca-a63e-39a394527e63"
+    }
+  },
+  "initialUnconfiguredLookup": {
+    "method": "GET",
+    "path": "/api/v1/integrations/netratel/queues",
+    "query": "?take=50",
+    "status": 200,
+    "sourceInstance": "89e369d2-d0e3-4133-9bf4-fe6cf54f24ed",
+    "result": []
+  },
+  "unfilteredLookupAfterApproval": {
+    "method": "GET",
+    "path": "/api/v1/integrations/netratel/queues",
+    "query": "?take=50",
+    "status": 200,
+    "sourceInstance": "89e369d2-d0e3-4133-9bf4-fe6cf54f24ed",
+    "result": [
+      {
+        "id": "01a22b063f0e74ba8c7f3bf10e1c3127",
+        "name": "GF-Automation"
+      },
+      {
+        "id": "01a22b06423f7234b8ba7f5484aee5ca",
+        "name": "GF-Monitoring"
+      }
+    ]
+  },
+  "caseInsensitivePrefixLookup": {
+    "method": "GET",
+    "path": "/api/v1/integrations/netratel/queues",
+    "query": "?take=50&q=gF",
+    "status": 200,
+    "sourceInstance": "89e369d2-d0e3-4133-9bf4-fe6cf54f24ed",
+    "result": [
+      {
+        "id": "01a22b063f0e74ba8c7f3bf10e1c3127",
+        "name": "GF-Automation"
+      },
+      {
+        "id": "01a22b06423f7234b8ba7f5484aee5ca",
+        "name": "GF-Monitoring"
+      }
+    ]
+  },
+  "approvedButNoMatchLookup": {
+    "method": "GET",
+    "path": "/api/v1/integrations/netratel/queues",
+    "query": "?take=50&q=absent",
+    "status": 200,
+    "sourceInstance": "89e369d2-d0e3-4133-9bf4-fe6cf54f24ed",
+    "result": []
+  },
+  "exactIdLookup": {
+    "method": "GET",
+    "path": "/api/v1/integrations/netratel/queues",
+    "query": "?take=1&id=01a22b06423f7234b8ba7f5484aee5ca",
+    "status": 200,
+    "sourceInstance": "89e369d2-d0e3-4133-9bf4-fe6cf54f24ed",
+    "result": [
+      {
+        "id": "01a22b06423f7234b8ba7f5484aee5ca",
+        "name": "GF-Monitoring"
+      }
+    ]
+  },
+  "verifiedV3Creations": [
+    {
+      "method": "POST",
+      "path": "/api/v1/integrations/netratel/queued-incidents",
+      "query": "",
+      "status": 201,
+      "sourceInstance": "89e369d2-d0e3-4133-9bf4-fe6cf54f24ed",
+      "requestedQueue": "01a22b06423f7234b8ba7f5484aee5ca",
+      "requestSha256": "0c7aeda5cb5a2640ee3a8f7f89a7524aead19908f9129e830343418fba475147",
+      "result": {
+        "contractVersion": "rateldesk.incident-create.v3",
+        "assignedSupportGroupId": "01a22b06423f7234b8ba7f5484aee5ca",
+        "sourceNamespaceId": "cbab852a-a157-4eca-a63e-39a394527e63",
+        "fingerprint": "64280c72f4ad1966a48ca0181cd7423e2feeec3c901b82fcaea716955f189319",
+        "incidentId": "7737ee64-24c4-14d8-2d34-d37f84cfbce9",
+        "trackingId": "INC-4ZM-6H2-RO2"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/integrations/netratel/queued-incidents",
+      "query": "",
+      "status": 201,
+      "sourceInstance": "89e369d2-d0e3-4133-9bf4-fe6cf54f24ed",
+      "requestedQueue": "01a22b06423f7234b8ba7f5484aee5ca",
+      "requestSha256": "f3cfc28d95323e12e15d880b87c1a6504a93542886611f1bd446e1fc8576e9aa",
+      "result": {
+        "contractVersion": "rateldesk.incident-create.v3",
+        "assignedSupportGroupId": "01a22b06423f7234b8ba7f5484aee5ca",
+        "sourceNamespaceId": "cbab852a-a157-4eca-a63e-39a394527e63",
+        "fingerprint": "a5735eb72389637aa4596d54c75f0012b3c72c090ac736a9d04fdd68fac728e9",
+        "incidentId": "134c6519-8ca6-a534-9db9-582259408c29",
+        "trackingId": "INC-MQ6-SRP-4VK"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/integrations/netratel/queued-incidents",
+      "query": "",
+      "status": 201,
+      "sourceInstance": "89e369d2-d0e3-4133-9bf4-fe6cf54f24ed",
+      "requestedQueue": "01a22b063f0e74ba8c7f3bf10e1c3127",
+      "requestSha256": "a9aa452b4826ade1bde2bb7679c3e7c2b2bb37a5983c6545081580d72a088a53",
+      "result": {
+        "contractVersion": "rateldesk.incident-create.v3",
+        "assignedSupportGroupId": "01a22b063f0e74ba8c7f3bf10e1c3127",
+        "sourceNamespaceId": "cbab852a-a157-4eca-a63e-39a394527e63",
+        "fingerprint": "56b16b418ed29a3883c0c6a388ac3a2b58198d8111cdecc008dc1f90e16c8bd1",
+        "incidentId": "d29d8515-25a0-03b5-1c18-0454cd88ca7e",
+        "trackingId": "INC-OZS-QCB-CV8"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/integrations/netratel/queued-incidents",
+      "query": "",
+      "status": 201,
+      "sourceInstance": "89e369d2-d0e3-4133-9bf4-fe6cf54f24ed",
+      "requestedQueue": "01a22b063f0e74ba8c7f3bf10e1c3127",
+      "requestSha256": "def003b467f4a2c10b9c64b8fc3765b35ae62138655c35fde81677748f7dc828",
+      "result": {
+        "contractVersion": "rateldesk.incident-create.v3",
+        "assignedSupportGroupId": "01a22b063f0e74ba8c7f3bf10e1c3127",
+        "sourceNamespaceId": "cbab852a-a157-4eca-a63e-39a394527e63",
+        "fingerprint": "f02589c8dd168b4b74234dd3a4534b8c1acbb54873f0b8a9c6120600041da426",
+        "incidentId": "fe1907bc-60fb-5418-3bf8-954791988568",
+        "trackingId": "INC-YV5-4A0-XEI"
+      }
+    }
+  ],
+  "intermittentWriterContention": {
+    "query": "?revision=1&take=50",
+    "status": 200,
+    "code": "connector-busy",
+    "resultStatus": 3,
+    "groups": []
+  },
+  "assignmentEmail": {
+    "step": "Mailpit accepted one assignment email for the eligible group member",
+    "tracking": "INC-MQ6-SRP-4VK",
+    "messageId": "69ceb738746f44c6b00bbcd63088ad2e@example.test",
+    "recipient": "rateldesk.admin@example.test",
+    "subject": "INC-MQ6-SRP-4VK assigned to your support group",
+    "ticketLinkRequiresSignIn": true
+  }
+}
