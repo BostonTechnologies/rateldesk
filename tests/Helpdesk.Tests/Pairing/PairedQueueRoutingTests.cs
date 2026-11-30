@@ -61,7 +61,7 @@ public sealed class PairedQueueRoutingTests
         await fixture.EditAsync(async db => (await db.SupportGroups.SingleAsync(group => group.Id == groupId)).IsEnabled = false);
         using var staleApproval = await fixture.AdminAsync(HttpMethod.Get, path);
         var saved = (await staleApproval.Content.ReadFromJsonAsync<PairedQueueRoutingDto>())!;
-        Assert.Empty(saved.Candidates);
+        Assert.Equal("alternate", Assert.Single(saved.Candidates).Id);
         var stale = Assert.Single(saved.Approved);
         Assert.Equal(groupId, stale.Id);
         Assert.False(stale.Eligible);
