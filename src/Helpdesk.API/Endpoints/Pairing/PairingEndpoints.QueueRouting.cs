@@ -51,7 +51,7 @@ public static partial class PairingEndpoints
             var candidates = await eligible.OrderBy(queue => queue.Name).ThenBy(queue => queue.Id).Take(limit + 1)
                 .Select(queue => new PairedQueueCandidate(queue.Id, queue.Name)).ToArrayAsync(ct);
             return Results.Ok(new PairedQueueRoutingDto(source.Revision, approved, candidates.Take(limit).ToArray(), candidates.Length > limit));
-        })).WithName("GetPairedIncidentQueueRouting");
+        })).WithName("GetPairedIncidentQueueRouting").Produces<PairedQueueRoutingDto>();
 
         admin.MapPut(path, (string pairId, Guid mappingId, HttpContext http, HelpdeskDbContext db,
             PairingAuthority authority, TimeProvider time, CancellationToken ct) => RunAsync(http, async () =>

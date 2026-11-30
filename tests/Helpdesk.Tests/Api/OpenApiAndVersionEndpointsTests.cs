@@ -175,8 +175,8 @@ public class OpenApiAndVersionEndpointsTests : IClassFixture<WebApplicationFacto
 #endif
         var paths = document.RootElement.GetProperty("paths");
         var queueRouting = paths.GetProperty("/api/v1/admin/system-connections/{pairId}/mappings/{mappingId}/incident-queues");
-        Assert.Equal("System connections", queueRouting.GetProperty("get").GetProperty("tags")[0].GetString());
-        Assert.Equal("System connections", queueRouting.GetProperty("put").GetProperty("tags")[0].GetString());
+        Assert.Equal("System Connections", queueRouting.GetProperty("get").GetProperty("tags")[0].GetString());
+        Assert.Equal("System Connections", queueRouting.GetProperty("put").GetProperty("tags")[0].GetString());
         Assert.Equal("Support Coverage", paths.GetProperty("/api/v1/support/group-assignment-notifications")
             .GetProperty("get").GetProperty("tags")[0].GetString());
         foreach (var lookupPath in new[]
