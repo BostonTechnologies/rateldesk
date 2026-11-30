@@ -28,6 +28,7 @@ public sealed class PairedQueueRoutingTests
         {
             db.Organizations.Add(new Organization { Id = "foreign", Name = "Unmapped organization" });
             db.SupportGroups.Add(new SupportGroup { Id = "foreign-group", OwningOrganizationId = "foreign", Name = "Synthetic foreign" });
+            db.SupportGroups.Add(new SupportGroup { Id = "alternate", OwningOrganizationId = fixture.OrganizationId, Name = "Alternate group" });
             return Task.CompletedTask;
         });
 

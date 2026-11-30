@@ -164,15 +164,19 @@ public class OpenApiAndVersionEndpointsTests : IClassFixture<WebApplicationFacto
         // Support group queues add four ticket operations, three role and workforce
         // operations, and six paired receiver and route-administration operations.
         // Support group email adds one administrator-only assignment history lookup.
+        // Paired queue approval adds two interactive administrator operations.
         // Debug also exposes the authorized /__debug/me endpoint. Keep both inventories
         // explicit so additions or omissions require a reviewed taxonomy update.
 #if DEBUG
         Assert.True(document.RootElement.GetProperty("paths").TryGetProperty("/__debug/me", out _));
-        Assert.Equal(560, operationCount);
+        Assert.Equal(562, operationCount);
 #else
-        Assert.Equal(559, operationCount);
+        Assert.Equal(561, operationCount);
 #endif
         var paths = document.RootElement.GetProperty("paths");
+        var queueRouting = paths.GetProperty("/api/v1/admin/system-connections/{pairId}/mappings/{mappingId}/incident-queues");
+        Assert.Equal("System connections", queueRouting.GetProperty("get").GetProperty("tags")[0].GetString());
+        Assert.Equal("System connections", queueRouting.GetProperty("put").GetProperty("tags")[0].GetString());
         Assert.Equal("Support Coverage", paths.GetProperty("/api/v1/support/group-assignment-notifications")
             .GetProperty("get").GetProperty("tags")[0].GetString());
         foreach (var lookupPath in new[]
