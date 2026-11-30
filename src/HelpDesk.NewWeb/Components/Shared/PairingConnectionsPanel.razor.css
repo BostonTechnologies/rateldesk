@@ -15,6 +15,7 @@
 .pairing-capabilities { display: flex; flex-wrap: wrap; gap: .5rem 1rem; }
 .pairing-capabilities > span { display: grid; gap: .1rem; font-size: .9375rem; }
 .pairing-capabilities small { font-size: .875rem; color: var(--mud-palette-text-secondary); }
+.pairing-queue-action { display: flex; align-items: center; gap: .25rem; }
 .pairing-card-footer { margin-top: auto; padding-top: .75rem; border-top: 1px solid var(--mud-palette-divider); }
 .pairing-test-status { min-height: 5.5rem; }
 .pairing-test-status time { display: block; font-size: .875rem; color: var(--mud-palette-text-secondary); }

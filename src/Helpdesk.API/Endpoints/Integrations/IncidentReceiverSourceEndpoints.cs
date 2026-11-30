@@ -123,9 +123,7 @@ public static class IncidentReceiverSourceEndpoints
         group.MapPut("/{namespaceId:guid}/queues", async (
             Guid namespaceId, ChangeQueueRoutes request, ClaimsPrincipal principal, HelpdeskDbContext db, TimeProvider time, CancellationToken ct) =>
         {
-            if (request.SupportGroupIds == null || request.SupportGroupIds.Count > 100 ||
-                request.SupportGroupIds.Any(id => !IncidentQueueContract.ValidGroupId(id)) ||
-                request.SupportGroupIds.Count != request.SupportGroupIds.Distinct().Count())
+            if (!ValidQueueRoutes(request))
                 return IncidentReceiverContract.Problem(400, "invalid-queue-routes");
             var source = await db.IncidentReceiverSources.SingleOrDefaultAsync(row => row.SourceNamespaceId == namespaceId, ct);
             if (source == null) return Results.NotFound();
@@ -133,30 +131,42 @@ public static class IncidentReceiverSourceEndpoints
                 return IncidentReceiverContract.Problem(409, "source-revision-conflict");
             var actor = principal.FindFirstValue(ClaimTypes.NameIdentifier) ?? principal.FindFirstValue("sub");
             if (string.IsNullOrWhiteSpace(actor) || principal.HasClaim("auth_mode", "integration")) return Results.Forbid();
-            var wanted = request.SupportGroupIds.ToArray();
-            if (await TicketQueueAssignment.Destinations(db, source.OrganizationId).CountAsync(queue => wanted.Contains(queue.Id), ct) != wanted.Length)
-                return IncidentReceiverContract.Problem(422, "invalid-queue-routes");
-
-            var current = await db.IncidentReceiverQueueRoutes.Where(route => route.SourceNamespaceId == namespaceId).ToArrayAsync(ct);
-            db.IncidentReceiverQueueRoutes.RemoveRange(current.Where(route => !wanted.Contains(route.SupportGroupId)));
-            db.IncidentReceiverQueueRoutes.AddRange(wanted.Except(current.Select(route => route.SupportGroupId)).Select(id => new IncidentReceiverQueueRoute
-            {
-                SourceNamespaceId = namespaceId,
-                SupportGroupId = id
-            }));
-            source.Revision++;
-            source.UpdatedBy = actor;
-            source.UpdatedAtUtc = time.GetUtcNow();
-            Audit(db, source, actor, "queue-routes-changed", Guid.Empty, source.IsEnabled);
-            db.ActivityLogs.Add(new ActivityLog
-            {
-                RelatedEntityId = namespaceId.ToString("D"), UserId = actor,
-                Message = $"Updated NetRatel incident queue allowlist to [{string.Join(", ", wanted)}]."
-            });
-            try { await db.SaveChangesAsync(ct); }
+            try { return await SetQueueRoutesAsync(db, source, request.SupportGroupIds, actor, time, ct); }
             catch (DbUpdateConcurrencyException) { return IncidentReceiverContract.Problem(409, "source-revision-conflict"); }
-            return Results.Ok(new { source.Revision, SupportGroupIds = wanted });
         }).WithName("SetIncidentReceiverQueueRoutes");
+    }
+
+    internal static bool ValidQueueRoutes(ChangeQueueRoutes request) =>
+        request.SupportGroupIds is { Count: <= 100 } &&
+        request.SupportGroupIds.All(IncidentQueueContract.ValidGroupId) &&
+        request.SupportGroupIds.Count == request.SupportGroupIds.Distinct(StringComparer.Ordinal).Count();
+
+    internal static async Task<IResult> SetQueueRoutesAsync(HelpdeskDbContext db, IncidentReceiverSource source,
+        IReadOnlyList<string> supportGroupIds, string actor, TimeProvider time, CancellationToken ct)
+    {
+        var wanted = supportGroupIds.ToArray();
+        if (await TicketQueueAssignment.Destinations(db, source.OrganizationId).CountAsync(queue => wanted.Contains(queue.Id), ct) != wanted.Length)
+            return IncidentReceiverContract.Problem(422, "invalid-queue-routes");
+
+        var namespaceId = source.SourceNamespaceId;
+        var current = await db.IncidentReceiverQueueRoutes.Where(route => route.SourceNamespaceId == namespaceId).ToArrayAsync(ct);
+        db.IncidentReceiverQueueRoutes.RemoveRange(current.Where(route => !wanted.Contains(route.SupportGroupId)));
+        db.IncidentReceiverQueueRoutes.AddRange(wanted.Except(current.Select(route => route.SupportGroupId)).Select(id => new IncidentReceiverQueueRoute
+        {
+            SourceNamespaceId = namespaceId,
+            SupportGroupId = id
+        }));
+        source.Revision++;
+        source.UpdatedBy = actor;
+        source.UpdatedAtUtc = time.GetUtcNow();
+        Audit(db, source, actor, "queue-routes-changed", Guid.Empty, source.IsEnabled);
+        db.ActivityLogs.Add(new ActivityLog
+        {
+            RelatedEntityId = namespaceId.ToString("D"), UserId = actor,
+            Message = $"Updated NetRatel incident queue allowlist to [{string.Join(", ", wanted)}]."
+        });
+        await db.SaveChangesAsync(ct);
+        return Results.Ok(new { source.Revision, SupportGroupIds = wanted });
     }
 
     private static async Task<bool> ValidCredentialAsync(RatelDeskIdentityDbContext identity, Guid id, string organizationId,

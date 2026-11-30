@@ -75,13 +75,39 @@ Existing incidents, receipts, Flow runs and task history remain intact.
    assignment rule automatically. Edit an existing group to enable it and
    confirm the resulting customer rule in **Notification rules**. Confirm the
    sender mailbox and the Web origin used in authenticated ticket links.
-3. From an instance administrator session, read the paired source namespace's
-   queue allowlist and current revision, then approve the destinations.
-4. After the compatible RatelDesk receiver and NetRatel writer are published,
-   select a queue in the NetRatel action and verify one incident, one assignment
-   and one email per eligible address. The recipient opens the ticket after
-   signing in. For a deployed legacy writer, create the incident in Main Queue
-   and move it from the RatelDesk workspace.
+3. Sign in to RatelDesk as an instance administrator. Open **Administration →
+   Integrations → System Connections**. Find the saved NetRatel connection for
+   the intended tenant, organization and incident customer. Enable **Create
+   incidents** and save the connection if you are still setting it up.
+4. On that connection, select **Manage queue routing** next to **Approved
+   incident queues**. Search for the groups and select each eligible group
+   NetRatel may assign incidents to. Review the selection and choose **Save
+   approvals**. Remove a group and save again to revoke its approval. If
+   another administrator saves first, reload the current approvals before
+   editing them.
+5. In NetRatel, open the incident action and select **Assign to support group /
+   queue**. Refresh the list, select the approved group, then save, validate
+   and publish the flow. Trigger a new qualifying occurrence and check its
+   intended queue, verified accepted queue and incident tracking number in
+   flow history. Verify assignment and delivery in RatelDesk. Eligible
+   recipients open the ticket after signing in.
+
+Source approvals apply to one saved mapping. A new mapping needs explicit
+approval even when it connects the same installations. Renewing credentials
+for the same tenant, organization and customer keeps its approvals. Add
+groups after pairing through the same editor. A disabled group or lost
+provider coverage makes an approval stale. Remove the stale approval or
+restore the group's eligibility. Main Queue remains available for actions
+with no named group selected.
+
+For administrator API use, list saved mappings with
+`GET /api/v1/admin/system-connections/` and use the selected pair and mapping
+from that response. Read
+`GET /api/v1/admin/system-connections/{pairId}/mappings/{mappingId}/incident-queues`
+for the current revision, approved IDs and eligible choices. Send a PUT to the
+same route with `expectedRevision` and the complete `supportGroupIds` list.
+Reload on a 409 conflict. This endpoint requires an interactive administrator
+session with the normal Web request protections.
 
 Use [Support Routing diagnostics](../deployment/admin-workspaces.md#support-routing)
 to preview recipients and find the actual assignment, provider result and

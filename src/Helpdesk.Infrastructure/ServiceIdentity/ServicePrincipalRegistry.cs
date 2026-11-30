@@ -106,10 +106,23 @@ public sealed class ServicePrincipalRegistry(HelpdeskDbContext db, IOptionsMonit
         var source = await db.IncidentReceiverSources.SingleOrDefaultAsync(x => x.SourceNamespaceId == ns, ct);
         if (source is null) { source = new() { SourceNamespaceId = ns, SourceInstanceId = producer, OrganizationId = row.OrganizationId, CustomerId = customer, CreatedBy = actor, UpdatedBy = actor, CreatedAtUtc = time.GetUtcNow(), UpdatedAtUtc = time.GetUtcNow() }; db.Add(source); }
         if (source.SourceInstanceId != producer) throw new ServiceClientConflictException("The connection source namespace belongs to another producer.");
-        if (source.OrganizationId != row.OrganizationId || source.CustomerId != customer)
+        var previousTenant = await db.Set<ServicePrincipalRegistration>().AsNoTracking()
+            .Where(principal => principal.SourceNamespaceId == ns && principal.SourceInstanceId == producer)
+            .OrderByDescending(principal => principal.MappingRevision)
+            .Select(principal => principal.PeerTenantId).FirstOrDefaultAsync(ct);
+        if (source.OrganizationId != row.OrganizationId || source.CustomerId != customer ||
+            previousTenant is not null && previousTenant != row.PeerTenantId)
         {
-            if (await db.IncidentCreateReceipts.AnyAsync(x => x.SourceNamespaceId == ns, ct)) throw new PairingFailure("mapping_history_bound", "This connection already has committed incident receipts for its selected organization and customer. Keep those selections or create a new named connection for another target.", 409);
+            if (await db.IncidentCreateReceipts.AnyAsync(x => x.SourceNamespaceId == ns, ct))
+                throw new PairingFailure("mapping_history_bound", "This connection already has committed incident receipts for its selected tenant, organization and customer. Create a new named connection for another target.", 409);
+            var routes = await db.IncidentReceiverQueueRoutes.Where(route => route.SourceNamespaceId == ns).ToArrayAsync(ct);
+            db.IncidentReceiverQueueRoutes.RemoveRange(routes);
             source.Revision++; source.OrganizationId = row.OrganizationId; source.CustomerId = customer; source.UpdatedBy = actor; source.UpdatedAtUtc = time.GetUtcNow();
+            db.Add(new IncidentReceiverSourceAudit
+            {
+                SourceNamespaceId = ns, Revision = source.Revision, ActorId = actor, AtUtc = source.UpdatedAtUtc,
+                Action = "queue-routes-reset", OrganizationId = source.OrganizationId, CustomerId = source.CustomerId, IsEnabled = true
+            });
         }
         source.IsEnabled = true;
         db.Add(new IncidentReceiverPrincipalBinding { SourceNamespaceId = ns, PrincipalKind = "service_principal", PrincipalId = row.Id.ToString("N"), IsEnabled = true });

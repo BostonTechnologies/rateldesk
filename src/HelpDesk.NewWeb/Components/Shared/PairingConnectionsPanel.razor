@@ -53,6 +53,16 @@
                         @if (mapping.CreateIncidents) { <span>Create incidents <small>NetRatel → RatelDesk</small></span> }
                         @if (mapping.RunAutomation) { <span>Run automation <small>RatelDesk → NetRatel</small></span> }
                     </div>
+                    @if (CanManageQueues(connection))
+                    {
+                        <div class="pairing-queue-action">
+                            <MudText Typo="Typo.body2">Approved incident queues</MudText>
+                            <MudTooltip Text="Manage queue routing">
+                                <MudIconButton Icon="@Icons.Material.Outlined.Rule" Size="Size.Small" aria-label="Manage queue routing"
+                                    Disabled="@(busy || deleting.Contains(key))" OnClick="() => OpenQueueRouting(connection)" data-testid="manage-queue-routing" />
+                            </MudTooltip>
+                        </div>
+                    }
                 }
                 else { <MudText Typo="Typo.body2">Systems paired. Choose the organization and capabilities to finish.</MudText> }
                 <div class="pairing-card-footer">
@@ -110,6 +120,12 @@
                 </div>
                 <footer><MudButton Size="Size.Small" OnClick="CloseDelete" Disabled="@deleting.Contains(Key(deleteTarget))">Cancel</MudButton><MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Error" OnClick="ConfirmDeleteAsync" Disabled="@deleting.Contains(Key(deleteTarget))" data-testid="confirm-system-connection-delete">Delete connection</MudButton></footer>
             }
+            else if (queueTarget is { Mapping: { } queueMapping })
+            {
+                <header><MudText Typo="Typo.h6" HtmlTag="h2" id="pairing-review-title">Approved incident queues</MudText></header>
+                <PairingQueueRoutingEditor Mapping="queueMapping" OrganizationName="@ChoiceName(DirectoryFor(queueTarget)?.RatelDeskOrganizations, queueMapping.RatelDeskOrganizationId)"
+                    OnClose="CloseQueueRouting" SavingChanged="SetQueueSaving" />
+            }
             else if (createOpen)
             {
                 <form class="pairing-dialog-form" @onsubmit="PairAsync" @onsubmit:preventDefault data-testid="system-pairing-form">
@@ -150,6 +166,17 @@
                         <MudCheckBox T="bool" @bind-Value="draft.CreateIncidents" Label="Create incidents — NetRatel → RatelDesk" Dense="true" Disabled="busy" data-testid="connection-create-incidents" />
                         <MudCheckBox T="bool" @bind-Value="draft.UseIncidentTemplates" Label="Browse and preview internal incident templates" Dense="true" Disabled="@(busy || !draft.CreateIncidents)" />
                         <MudCheckBox T="bool" @bind-Value="draft.RunAutomation" Label="Run automation — RatelDesk → NetRatel" Dense="true" Disabled="busy" data-testid="connection-run-automation" />
+                        @if (draft.CreateIncidents)
+                        {
+                            @if (CanManageQueues(selected) && draft.Mapping() == selected.Mapping)
+                            {
+                                <MudButton Size="Size.Small" StartIcon="@Icons.Material.Outlined.Rule" Disabled="busy" OnClick="() => OpenQueueRouting(selected)">Manage queue routing</MudButton>
+                            }
+                            else
+                            {
+                                <MudText Typo="Typo.body2" Class="mud-text-secondary">Save this connection to manage its approved incident queues.</MudText>
+                            }
+                        }
                         @if (error is not null) { <MudAlert Severity="Severity.Error" Dense="true" Class="pairing-error" data-testid="system-connection-error" role="alert">@ErrorText</MudAlert> }
                     </div>
                     <footer><MudButton Size="Size.Small" OnClick="CloseForm" Disabled="busy">Back to connections</MudButton><MudButton Size="Size.Small" ButtonType="ButtonType.Submit" Color="Color.Primary" Variant="Variant.Filled" Disabled="@(!CanSave || busy)" data-testid="save-system-connection">@(busy ? "Saving…" : "Save")</MudButton></footer>
@@ -171,11 +198,12 @@
     }
 
     [Parameter] public string? OrganizationId { get; set; }
+    [Parameter] public string? QueueMapping { get; set; }
     private SystemConnectionApi Api => new(HttpClientFactory);
     private readonly CancellationTokenSource lifetime = new();
     private List<PairingConnectionDto> connections = [];
     private PairingCodeDto? generated;
-    private PairingConnectionDto? selected, deleteTarget;
+    private PairingConnectionDto? selected, deleteTarget, queueTarget;
     private PairingSetupDirectory? directory;
     private readonly Dictionary<string, PairingSetupDirectory> directories = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> rowErrors = new(StringComparer.Ordinal);
@@ -183,10 +211,10 @@
     private readonly Dictionary<string, (PairingMapping Mapping, PairingTestResult Result)> acknowledgedTests = new(StringComparer.Ordinal);
     private ConnectionDraft? draft;
     private string address = "", pairingCode = "", pairFingerprint = "", pairOperationId = "", search = "", statusFilter = "all";
-    private string? error, errorReference, notice, lastOrganizationHint;
+    private string? error, errorReference, notice, lastOrganizationHint, openedQueueMapping;
     private bool loading = true, busy, createOpen, disposed, showCode, directoryLoading, organizationHintUnavailable, contextChanged;
     private long generation, loadingGeneration, selectionGeneration;
-    private bool DialogOpen => showCode || deleteTarget is not null || createOpen || selected is not null;
+    private bool DialogOpen => showCode || deleteTarget is not null || createOpen || selected is not null || queueTarget is not null;
     private string ErrorText => error + (errorReference is null ? "" : " Reference: " + errorReference);
     private IEnumerable<PairingConnectionDto> VisibleConnections => connections.Where(c =>
         MatchesStatus(c) &&
@@ -216,11 +244,14 @@
         directory.NetRatelTenants.Any(t => t.Id == draft.NetRatelTenantId) && directory.RatelDeskOrganizations.Any(t => t.Id == draft.RatelDeskOrganizationId) &&
         (draft.CreateIncidents || draft.RunAutomation) && (!draft.CreateIncidents || directory.RatelDeskCustomers.Any(c => c.Id == draft.RatelDeskCustomerId && c.ParentId == draft.RatelDeskOrganizationId));
     private static bool Connected(PairingConnectionDto connection) => connection.Mapping is not null && string.Equals(connection.Status, "connected", StringComparison.OrdinalIgnoreCase);
+    private static bool CanManageQueues(PairingConnectionDto connection) => Connected(connection) &&
+        connection.Peer.Product == "netratel" && connection.Mapping is { CreateIncidents: true };
     private static bool ValidCode(string value) => value.Trim().Replace("-", "", StringComparison.Ordinal) is { Length: 8 } code && code.All(char.IsAsciiLetterOrDigit);
 
     protected override Task OnInitializedAsync() => LoadAsync();
     protected override void OnParametersSet()
     {
+        TryOpenLinkedQueue();
         if (lastOrganizationHint == OrganizationId) return;
         if (draft is not null) contextChanged = true;
         lastOrganizationHint = OrganizationId;
@@ -245,6 +276,7 @@
                 acknowledgedTests.TryGetValue(Key(c), out var tested) && tested.Mapping == c.Mapping
                     ? c with { LastTest = tested.Result } : c).ToList();
             loading = false;
+            TryOpenLinkedQueue();
             StateHasChanged();
             await Task.WhenAll(loaded.Where(c => c.Mapping is not null).Select(async connection =>
             {
@@ -271,6 +303,26 @@
         ++selectionGeneration; selected = null; draft = null; directory = null; directoryLoading = false; organizationHintUnavailable = false; contextChanged = false;
     }
     private void CloseCode() { showCode = false; generated = null; ClearMessages(); }
+    private void OpenQueueRouting(PairingConnectionDto connection)
+    {
+        if (busy || !CanManageQueues(connection) || Deleted(connection)) return;
+        ClearMessages();
+        CloseSelection();
+        queueTarget = connection;
+    }
+    private void TryOpenLinkedQueue()
+    {
+        if (loading || busy || DialogOpen || QueueMapping == openedQueueMapping ||
+            !Guid.TryParseExact(QueueMapping, "D", out var mappingId)) return;
+        openedQueueMapping = QueueMapping;
+        var connection = connections.FirstOrDefault(row => row.Mapping?.Id == mappingId.ToString("D"));
+        if (connection is not null && CanManageQueues(connection))
+            OpenQueueRouting(connection);
+        else
+            error = "The linked NetRatel connection is unavailable. Find its saved mapping in System Connections.";
+    }
+    private void CloseQueueRouting() => queueTarget = null;
+    private void SetQueueSaving(bool saving) => busy = saving;
     private void RequestDelete(PairingConnectionDto connection)
     {
         if (busy || disposed || Deleted(connection)) return;
@@ -287,6 +339,7 @@
     {
         if (args.Key != "Escape" || busy) return;
         if (deleteTarget is not null) CloseDelete();
+        else if (queueTarget is not null) CloseQueueRouting();
         else if (showCode) CloseCode();
         else CloseForm();
     }
@@ -396,7 +449,12 @@
             Upsert(saved);
             if (saved.Mapping is { } mapping && directory is not null)
                 directories[Key(saved)] = directory.References(mapping.NetRatelTenantId, mapping.RatelDeskOrganizationId, mapping.RatelDeskCustomerId, null);
-            if (Connected(saved)) { CloseSelection(); notice = "Connection configured. Test this mapping to verify current access."; }
+            if (Connected(saved))
+            {
+                CloseSelection();
+                notice = CanManageQueues(saved) ? "Connection configured. Open Manage queue routing to review named queues."
+                    : "Connection configured. Test this mapping to verify current access.";
+            }
             else { selected = saved; error = "The connection needs configuration. Review the saved mapping and retry."; }
         }
         catch (Exception exception) when (Expected(exception)) { if (!disposed && current == selectionGeneration) Failure(exception); }

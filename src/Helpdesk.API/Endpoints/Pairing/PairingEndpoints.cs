@@ -13,7 +13,7 @@ using Microsoft.Extensions.Caching.Memory;
 
 namespace Helpdesk.API.Endpoints.Pairing;
 
-public static class PairingEndpoints
+public static partial class PairingEndpoints
 {
     private const string ExchangeRate = "PairingExchange";
     public static IServiceCollection AddSystemPairing(this IServiceCollection services)
@@ -74,6 +74,7 @@ public static class PairingEndpoints
         admin.MapPost("/{pairId}/mappings/{mappingId:guid}/test", (string pairId, Guid mappingId, HttpContext http, SystemPairingService service, CancellationToken ct) => RunAsync(http, async () => Results.Ok(await service.TestAsync(pairId, mappingId, await OwnerAsync(http, ct), ct))));
         admin.MapDelete("/{pairId}/mappings/{mappingId:guid}", (string pairId, Guid mappingId, HttpContext http, SystemPairingService service, CancellationToken ct) => RunAsync(http, async () => { await service.DeleteAsync(pairId, mappingId, await OwnerAsync(http, ct), true, ct); return Results.NoContent(); }));
         admin.MapDelete("/{pairId}", (string pairId, HttpContext http, SystemPairingService service, CancellationToken ct) => RunAsync(http, async () => { await service.DeleteAsync(pairId, null, await OwnerAsync(http, ct), true, ct); return Results.NoContent(); }));
+        MapQueueRouting(admin);
     }
     private static async Task<string> OwnerAsync(HttpContext http, CancellationToken ct) =>
         (await AdministrationOwnerResolver.ResolveAsync(http.User,
@@ -131,7 +132,10 @@ public static class PairingEndpoints
                     if (notifications is not null) await notifications.CreateNotificationAsync(new CreateNotificationRequest { UserId = actor, Title = "System connection needs attention", Message = message + " Reference: " + reference,
                         Source = "SystemPairing", Category = "SystemPairing", Severity = NotificationSeverity.Warning, Reference = code, CorrelationId = reference, Link = "/account/integration-credentials" }, http.RequestAborted);
                 }
-                catch (Exception) when (!http.RequestAborted.IsCancellationRequested) { }
+                catch (Exception notificationError) when (!http.RequestAborted.IsCancellationRequested)
+                {
+                    logger.LogDebug("Could not record pairing notification. FailureType={FailureType}", notificationError.GetType().Name);
+                }
             }
         }
         return Results.Json(new { code, message, reference, diagnostic }, statusCode: status);

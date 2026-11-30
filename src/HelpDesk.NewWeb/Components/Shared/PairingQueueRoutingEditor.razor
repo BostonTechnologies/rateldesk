@@ -1,0 +1,197 @@
+@using System.Text.Json
+@using Helpdesk.Shared.DTOs.TicketQueue
+@using Helpdesk.Shared.Pairing
+@using HelpDesk.NewWeb.Services.Pairing
+@inject IHttpClientFactory HttpClientFactory
+@implements IDisposable
+
+<div class="pairing-dialog-body" data-testid="paired-queue-routing-editor">
+    <MudText Typo="Typo.subtitle2">@Mapping.Name · @OrganizationName</MudText>
+    <MudText Typo="Typo.body2" Class="mud-text-secondary">Approve the support groups this connection can assign incidents to. A NetRatel action with no named group uses Main Queue.</MudText>
+    @if (snapshot is not null)
+    {
+        <MudText Typo="Typo.body2" Class="mt-3" role="status" data-testid="paired-queue-approved-count">
+            @snapshot.Approved.Length approved
+            @if (snapshot.Approved.Length == 0) { <span> · Configuration required for named queues</span> }
+        </MudText>
+        @if (selection.Count > 0)
+        {
+            <ul class="paired-queue-selection" aria-label="Selected support groups">
+                @foreach (var group in selection.Values.OrderBy(group => group.Name, StringComparer.OrdinalIgnoreCase).ThenBy(group => group.Id, StringComparer.Ordinal))
+                {
+                    var name = group.Name ?? "Unavailable support group";
+                    <li @key="group.Id">
+                        <span>@name
+                            @if (!group.Eligible) { <span class="mud-warning-text"> · Stale approval</span> }
+                        </span>
+                        <MudTooltip Text="@($"Remove {name}")">
+                            <MudIconButton Icon="@Icons.Material.Outlined.Close" Size="Size.Small" aria-label="@($"Remove {name}")"
+                                Disabled="saving" OnClick="() => selection.Remove(group.Id)" />
+                        </MudTooltip>
+                    </li>
+                }
+            </ul>
+        }
+        @if (selection.Values.Any(group => !group.Eligible))
+        {
+            <MudText Typo="Typo.body2" Color="Color.Warning">Remove stale approvals before saving. They are unavailable to NetRatel.</MudText>
+        }
+        <div class="paired-queue-search">
+            <MudTextField T="string" Label="Search eligible support groups" Value="@query" ValueChanged="SearchAsync"
+                Clearable="true" Immediate="true" MaxLength="200" Margin="Margin.Dense" Variant="Variant.Outlined" Disabled="saving" />
+            <MudTooltip Text="Reload saved approvals and eligible groups">
+                <MudIconButton Icon="@Icons.Material.Outlined.Refresh" Size="Size.Small" aria-label="Reload saved approvals" OnClick="ReloadAsync" Disabled="saving" />
+            </MudTooltip>
+        </div>
+        @if (!loading && !loadFailed)
+        {
+            <div class="paired-queue-candidates" role="group" aria-label="Eligible support groups">
+                @foreach (var group in candidates)
+                {
+                    var selected = selection.ContainsKey(group.Id);
+                    <MudCheckBox @key="group.Id" T="bool" Value="@selected" ValueChanged="value => Toggle(group, value)"
+                        Label="@group.Name" Dense="true" Disabled="@(saving || !selected && selection.Count >= 100)" />
+                }
+            </div>
+            @if (candidates.Length == 0)
+            {
+                <MudText Typo="Typo.body2" role="status">@(string.IsNullOrWhiteSpace(query) ? "No eligible support groups are available for this organization." : "No eligible groups match this search.")</MudText>
+            }
+            @if (hasMore)
+            {
+                <MudText Typo="Typo.caption">Refine your search to see more groups.</MudText>
+            }
+            @if (selection.Count >= 100)
+            {
+                <MudText Typo="Typo.caption">This connection can approve up to 100 support groups.</MudText>
+            }
+        }
+    }
+    @if (loading) { <MudProgressLinear Indeterminate="true" aria-label="Loading incident queues" /> }
+    @if (error is not null) { <MudAlert Dense="true" Severity="Severity.Warning" Class="mt-2" role="alert">@error</MudAlert> }
+    @if (notice is not null) { <MudText Typo="Typo.body2" Color="Color.Success" Class="mt-2" role="status">@notice</MudText> }
+</div>
+<footer>
+    @if (snapshot is null && !loading)
+    {
+        <MudButton Size="Size.Small" OnClick="ReloadAsync">Reload approvals</MudButton>
+    }
+    <MudButton Size="Size.Small" OnClick="OnClose" Disabled="saving">Close</MudButton>
+    <MudButton Size="Size.Small" Color="Color.Primary" Variant="Variant.Filled" Disabled="@(!CanSave)" OnClick="SaveAsync"
+        data-testid="save-queue-routing">@(saving ? "Saving…" : "Save approvals")</MudButton>
+</footer>
+
+@code {
+    [Parameter, EditorRequired] public PairingMapping Mapping { get; set; } = default!;
+    [Parameter, EditorRequired] public string OrganizationName { get; set; } = "";
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback<bool> SavingChanged { get; set; }
+
+    private readonly CancellationTokenSource lifetime = new();
+    private readonly Dictionary<string, PairedQueueApproval> selection = new(StringComparer.Ordinal);
+    private CancellationTokenSource? lookup;
+    private PairedQueueRoutingDto? snapshot;
+    private PairedQueueCandidate[] candidates = [];
+    private string query = "";
+    private string? error, notice;
+    private bool loading, loadFailed, saving, hasMore;
+    private SystemConnectionApi Api => new(HttpClientFactory);
+    private bool CanSave => snapshot is not null && !saving && !loading && !loadFailed &&
+        selection.Values.All(group => group.Eligible) &&
+        (selection.Count != snapshot.Approved.Length || snapshot.Approved.Any(group => !selection.ContainsKey(group.Id)));
+
+    protected override Task OnInitializedAsync() => ReloadAsync();
+
+    private Task ReloadAsync()
+    {
+        query = "";
+        notice = null;
+        return LoadAsync(resetSelection: true);
+    }
+
+    private Task SearchAsync(string? text)
+    {
+        query = text ?? "";
+        return LoadAsync(resetSelection: false);
+    }
+
+    private async Task LoadAsync(bool resetSelection)
+    {
+        lookup?.Cancel();
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+        lookup = request;
+        loading = true;
+        loadFailed = false;
+        error = null;
+        var text = query;
+        try
+        {
+            if (!resetSelection) await Task.Delay(250, request.Token);
+            var result = await Api.QueueRoutingAsync(Mapping, text, request.Token);
+            if (request.IsCancellationRequested) return;
+            candidates = result.Candidates;
+            hasMore = result.HasMore;
+            if (resetSelection)
+            {
+                snapshot = result;
+                selection.Clear();
+                foreach (var group in result.Approved) selection.Add(group.Id, group);
+            }
+        }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { return; }
+        catch (Exception exception) when (Expected(exception))
+        {
+            if (request.IsCancellationRequested) return;
+            loadFailed = true;
+            error = ErrorMessage(exception);
+        }
+        finally
+        {
+            if (ReferenceEquals(lookup, request))
+            {
+                lookup = null;
+                loading = false;
+            }
+        }
+    }
+
+    private void Toggle(PairedQueueCandidate group, bool value)
+    {
+        if (!value) selection.Remove(group.Id);
+        else if (selection.Count < 100) selection[group.Id] = new(group.Id, group.Name, true);
+    }
+
+    private async Task SaveAsync()
+    {
+        if (!CanSave || snapshot is null) return;
+        saving = true;
+        await SavingChanged.InvokeAsync(true);
+        error = notice = null;
+        try
+        {
+            await Api.SaveQueueRoutingAsync(Mapping, new(snapshot.Revision, selection.Keys.Order(StringComparer.Ordinal).ToArray()), lifetime.Token);
+            await ReloadAsync();
+            if (!loadFailed) notice = "Queue approvals saved. Refresh the NetRatel group picker to see the changes.";
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { return; }
+        catch (Exception exception) when (Expected(exception))
+        {
+            error = ErrorMessage(exception);
+        }
+        finally
+        {
+            saving = false;
+            await SavingChanged.InvokeAsync(false);
+        }
+    }
+
+    private static bool Expected(Exception exception) => exception is SystemConnectionException or HttpRequestException or JsonException or OperationCanceledException;
+    private static string ErrorMessage(Exception exception) => exception is SystemConnectionException connection
+        ? connection.Message : "Queue approvals could not be loaded or saved. Reload saved approvals to check the current state.";
+
+    public void Dispose()
+    {
+        lifetime.Cancel();
+        lifetime.Dispose();
+    }
+}
