@@ -452,8 +452,8 @@
             if (Connected(saved))
             {
                 CloseSelection();
-                notice = CanManageQueues(saved) ? "Connection configured. Open Manage queue routing to review named queues."
-                    : "Connection configured. Test this mapping to verify current access.";
+                notice = "Connection configured. Test this mapping to verify current access.";
+                if (CanManageQueues(saved)) notice += " Open Manage queue routing to review named queues.";
             }
             else { selected = saved; error = "The connection needs configuration. Review the saved mapping and retry."; }
         }
