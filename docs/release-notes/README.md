@@ -1,5 +1,6 @@
 # Release notes
 
+- [0.1.4-beta.14](0.1.4-beta.14.md) adds source-specific incident queue approval in System Connections.
 - [0.1.4-beta.13](0.1.4-beta.13.md) repairs support group assignment rules, delivery diagnostics and ticket timelines.
 - [0.1.4-beta.8](0.1.4-beta.8.md) adds searchable multi-select to request forms and maps selections to NetRatel Text inputs.
 - [0.1.4-beta.7](0.1.4-beta.7.md) adds Changes cancellation and failed implementation and repairs the authenticated Timeline tab.

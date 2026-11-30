@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using Helpdesk.Shared.DTOs.TicketQueue;
 using Helpdesk.Shared.Pairing;
 
 namespace HelpDesk.NewWeb.Services.Pairing;
@@ -21,6 +22,11 @@ public sealed class SystemConnectionApi(IHttpClientFactory clients)
     }
     public Task<PairingConnectionDto> SaveAsync(PairingMapping mapping, CancellationToken ct) => SendAsync<PairingConnectionDto>(HttpMethod.Put, MappingPath(mapping.PairId, mapping.Id), mapping, ct);
     public Task<PairingTestResult> TestAsync(PairingMapping mapping, CancellationToken ct) => SendAsync<PairingTestResult>(HttpMethod.Post, MappingPath(mapping.PairId, mapping.Id) + "/test", null, ct);
+    public Task<PairedQueueRoutingDto> QueueRoutingAsync(PairingMapping mapping, string? query, CancellationToken ct) =>
+        SendAsync<PairedQueueRoutingDto>(HttpMethod.Get, Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(
+            MappingPath(mapping.PairId, mapping.Id) + "/incident-queues", "q", query ?? ""), null, ct);
+    public Task<JsonElement> SaveQueueRoutingAsync(PairingMapping mapping, SavePairedQueueRoutingRequest request, CancellationToken ct) =>
+        SendAsync<JsonElement>(HttpMethod.Put, MappingPath(mapping.PairId, mapping.Id) + "/incident-queues", request, ct);
     public async Task DeleteAsync(PairingConnectionDto connection, CancellationToken ct)
     {
         var path = connection.Mapping is { } mapping ? MappingPath(connection.PairId, mapping.Id) : Root + "/" + Part(connection.PairId);
@@ -43,8 +49,9 @@ public sealed class SystemConnectionApi(IHttpClientFactory clients)
     private static string MappingPath(string pairId, string id) => Root + "/" + Part(pairId) + "/mappings/" + Part(id);
     private async Task<T> SendAsync<T>(HttpMethod method, string path, object? body, CancellationToken ct)
     {
+        using var api = Api;
         using var request = new HttpRequestMessage(method, path) { Content = body is null ? null : JsonContent.Create(body) };
-        using var response = await Api.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        using var response = await api.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
         if (!response.IsSuccessStatusCode) throw await FailureAsync(response, ct);
         await response.Content.LoadIntoBufferAsync(256 * 1024, ct);
         return await response.Content.ReadFromJsonAsync<T>(ct) ?? throw new JsonException("The connection service returned an empty response.");
