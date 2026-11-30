@@ -1,0 +1,53 @@
+{
+  "original": {
+    "method": "POST",
+    "path": "/api/v1/integrations/netratel/queued-incidents",
+    "query": "",
+    "status": 201,
+    "sourceInstance": "3321e44d-6851-4ea3-8450-f5a7f760076d",
+    "requestedQueue": "01a22b1ceeb776a28625657d0ff3a8f6",
+    "requestSha256": "8379aac0cf5bc99ded0182c0b138a076f26426c495be539317829cb77e27be39",
+    "result": {
+      "contractVersion": "rateldesk.incident-create.v3",
+      "assignedSupportGroupId": "01a22b1ceeb776a28625657d0ff3a8f6",
+      "sourceNamespaceId": "c347fa02-ef43-4d64-8fd8-478cb6a73e1d",
+      "fingerprint": "5317521ccee4aff78c0292aec5aa66411d76ab154ee03a30661180bc91c98eb5",
+      "incidentId": "4a64255a-8d90-8f08-aa62-829dda13ddd5",
+      "trackingId": "INC-WZJ-YCG-7UX"
+    }
+  },
+  "replay": {
+    "contractVersion": "rateldesk.incident-create.v3",
+    "sourceNamespaceId": "c347fa02-ef43-4d64-8fd8-478cb6a73e1d",
+    "fingerprint": "5317521ccee4aff78c0292aec5aa66411d76ab154ee03a30661180bc91c98eb5",
+    "assignedSupportGroupId": "01a22b1ceeb776a28625657d0ff3a8f6",
+    "incidentId": "4a64255a-8d90-8f08-aa62-829dda13ddd5",
+    "trackingId": "INC-WZJ-YCG-7UX"
+  },
+  "replayStatus": 200,
+  "lookup": {
+    "method": "GET",
+    "path": "/api/v1/integrations/netratel/queue-receipt",
+    "query": "",
+    "status": 200,
+    "sourceInstance": "3321e44d-6851-4ea3-8450-f5a7f760076d",
+    "result": {
+      "contractVersion": "rateldesk.incident-create.v3",
+      "assignedSupportGroupId": "01a22b1ceeb776a28625657d0ff3a8f6",
+      "sourceNamespaceId": "c347fa02-ef43-4d64-8fd8-478cb6a73e1d",
+      "fingerprint": "5317521ccee4aff78c0292aec5aa66411d76ab154ee03a30661180bc91c98eb5",
+      "incidentId": "4a64255a-8d90-8f08-aa62-829dda13ddd5",
+      "trackingId": "INC-WZJ-YCG-7UX"
+    }
+  },
+  "before": {
+    "incidents": 1,
+    "receipts": 1,
+    "tasks": 0
+  },
+  "after": {
+    "incidents": 2,
+    "receipts": 2,
+    "tasks": 0
+  }
+}

@@ -157,5 +157,88 @@
     "recipient": "rateldesk.admin@example.test",
     "subject": "INC-MQ6-SRP-4VK assigned to your support group",
     "ticketLinkRequiresSignIn": true
+  },
+  "mainQueueMonitoring": {
+    "step": "Main Queue delivered from native monitoring",
+    "run": "77772841-08e0-4a98-a982-d72ad0fd3f35",
+    "incident": "INC-X1K-QEM-6IJ"
+  },
+  "revokedExplicitRoute": {
+    "selectedQueueRead": {
+      "method": "GET",
+      "path": "/api/v1/integrations/netratel/queues",
+      "query": "?take=1&id=01a22b06423f7234b8ba7f5484aee5ca",
+      "status": 200,
+      "sourceInstance": "89e369d2-d0e3-4133-9bf4-fe6cf54f24ed",
+      "result": []
+    },
+    "newMonitoringRun": {
+      "actionCode": "queue-not-authorized",
+      "flowRun": "9c67623e-433e-4bd6-b079-e5fb39e26c8d",
+      "receiverRows": {
+        "incidents": 5,
+        "receipts": 5,
+        "tasks": 0
+      }
+    }
+  },
+  "recreatedMapping": {
+    "initialCapability": {
+      "method": "GET",
+      "path": "/api/v1/integrations/netratel/queue-capabilities",
+      "query": "",
+      "status": 200,
+      "sourceInstance": "89e369d2-d0e3-4133-9bf4-fe6cf54f24ed",
+      "result": {
+        "contractVersion": "rateldesk.incident-create.v3",
+        "sourceNamespaceId": "7b68f35e-d826-43d2-b9b7-8ace80cbb0c7"
+      }
+    },
+    "initialRead": {
+      "method": "GET",
+      "path": "/api/v1/integrations/netratel/queues",
+      "query": "?take=25",
+      "status": 200,
+      "sourceInstance": "89e369d2-d0e3-4133-9bf4-fe6cf54f24ed",
+      "result": []
+    },
+    "nativeReceipt": {
+      "method": "POST",
+      "path": "/api/v1/integrations/netratel/queued-incidents",
+      "query": "",
+      "status": 201,
+      "sourceInstance": "89e369d2-d0e3-4133-9bf4-fe6cf54f24ed",
+      "requestedQueue": "01a22b1e789970228e3a49248bc476de",
+      "requestSha256": "fd41d49598978b435f4f844c3ad9cc42c8bb838941c0cbaba2437ba4c3ee901a",
+      "result": {
+        "contractVersion": "rateldesk.incident-create.v3",
+        "assignedSupportGroupId": "01a22b1e789970228e3a49248bc476de",
+        "sourceNamespaceId": "7b68f35e-d826-43d2-b9b7-8ace80cbb0c7",
+        "fingerprint": "1a91efc532cd4db21729215015fefc13b453e11cd25417cf8da5ea0f646ae790",
+        "incidentId": "0dce1ccd-b37e-88ba-40ee-d1de64f28d3d",
+        "trackingId": "INC-XWN-N10-YT7"
+      }
+    },
+    "originalMapping": "cbab852a-a157-4eca-a63e-39a394527e63"
+  },
+  "upgradedMapping": {
+    "runtimeMappingPreserved": "c347fa02-ef43-4d64-8fd8-478cb6a73e1d",
+    "nativeReceipt": {
+      "method": "POST",
+      "path": "/api/v1/integrations/netratel/queued-incidents",
+      "query": "",
+      "status": 201,
+      "sourceInstance": "3321e44d-6851-4ea3-8450-f5a7f760076d",
+      "requestedQueue": "01a22b1ceeb776a28625657d0ff3a8f6",
+      "requestSha256": "9deb20469d73024debe0918746b988ab5ddfa66dd72966f29639fe45ad770abb",
+      "result": {
+        "contractVersion": "rateldesk.incident-create.v3",
+        "assignedSupportGroupId": "01a22b1ceeb776a28625657d0ff3a8f6",
+        "sourceNamespaceId": "c347fa02-ef43-4d64-8fd8-478cb6a73e1d",
+        "fingerprint": "8ddc407b58131fe6b25d9f42abec1ce88df01b21d4f6f561909606423884880d",
+        "incidentId": "65869eac-38ad-34ed-63b9-f7f1554b1054",
+        "trackingId": "INC-4OH-QEG-AY8"
+      }
+    }
   }
 }

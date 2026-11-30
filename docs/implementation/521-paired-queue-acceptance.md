@@ -13,9 +13,19 @@ This evidence comes from disposable RatelDesk and NetRatel API and Web processes
 
 The receiver filters by currently eligible destinations and the exact source's approval rows before it searches by name. This explains the representative empty result despite enabled groups. The owner's live approval rows remain unverified. The writer trace also captured a separate intermittent `connector-busy` response while an incident-presentation request occupied the connector slot. NetRatel PR #874 bounds the wait for a queue read and retains the existing concurrency limits.
 
+## Approval lifecycle
+
+The RatelDesk browser created and approved **GF-New after pairing**. NetRatel found it on the unchanged mapping, and **Test connection** confirmed queue discovery. Removing **GF-Monitoring** made that selection stale in NetRatel. A new occurrence on the published flow returned `queue-not-authorized`. PostgreSQL still had five incidents and five receipts. The rejected route produced no fallback incident.
+
+The recreated mapping had a different namespace and began with zero approvals. The operator approved only **GF-New after pairing**, selected it in NetRatel and published a new flow. Native monitoring created `INC-XWN-N10-YT7` and NetRatel verified the exact destination in its v3 receipt.
+
 ## Existing connection upgrade
 
-The second disposable environment was paired through the browser on the exact released commits listed below. The released picker returned an empty list and the RatelDesk mapping had no queue editor or approval rows. The same database, key rings, tenant, organization, customer and mapping survived the RatelDesk-first upgrade. The owner approved **GF-Existing support** through the new editor, selected it in NetRatel and published the draft without replacing the mapping.
+The second disposable environment was paired through the browser on the exact released commits listed below. The released picker returned an empty list and the RatelDesk mapping had no queue editor or approval rows. The same database, key rings, tenant, organization, customer and mapping survived the RatelDesk-first upgrade. The operator approved **GF-Existing support** through the new editor, selected it in NetRatel and published the draft without replacing the mapping. A new native monitoring alert created `INC-4OH-QEG-AY8` in the selected queue and returned a verified v3 receipt.
+
+## Response loss and replay
+
+In a separate run on the upgraded connection, the loopback transport dropped the real HTTP 201 response after RatelDesk committed the incident and receipt. NetRatel recovered the v3 receipt for `INC-WZJ-YCG-7UX` through the receipt endpoint. Replaying the original bytes returned HTTP 200 with the same assignment and fingerprint. The incident and receipt counts each grew by one.
 
 ## Screenshots and request evidence
 
@@ -24,7 +34,10 @@ The second disposable environment was paired through the browser on the exact re
 - [Mixed-case prefix results after a third group was approved](assets/521-paired-queues/03-approved-prefix-search.png)
 - [NetRatel run result with intended and accepted queue](assets/521-paired-queues/04-verified-flow-result.png)
 - [Assignment email in Mailpit](assets/521-paired-queues/05-assignment-mail.png)
+- [Revoked route shown as stale in NetRatel](assets/521-paired-queues/06-revoked-route.png)
 - [RatelDesk approval on the upgraded mapping](assets/521-paired-queues/07-upgraded-mapping-approval.png)
+- [Separate approval on the recreated mapping](assets/521-paired-queues/08-recreated-mapping-approval.png)
+- [Redacted response-loss and replay evidence](assets/521-paired-queues/v3-lost-response.json)
 - [Redacted request, response and receipt fields](assets/521-paired-queues/receiver-http.json)
 
 The snapshots use synthetic identities. The request capture includes the request method and route, response status, selected fields and the prepared body SHA-256. The receipt records the v3 fingerprint and accepted destination.
@@ -43,6 +56,6 @@ The snapshots use synthetic identities. The request capture includes the request
 | RatelDesk | `1453aa6083e463330e4a61cf644d4050a8768174` | [Validation](https://github.com/BostonTechnologies/RatelDesk/actions/runs/46365531481) | [Candidate archives and images](https://github.com/BostonTechnologies/RatelDesk/actions/runs/46366363217) |
 | NetRatel | `09c17d763cda6da54039ce9d94071cecce47847e` | Run `46365531636` | Run `46366363517` |
 
-Both candidate heads passed CodeQL, local layout checks and Slopwatch 0.5.0 with zero findings. The release rehearsals build from the branches without publishing corrective versions.
+Both candidate heads passed CodeQL, local layout checks and Slopwatch 0.5.0 with zero findings. RatelDesk's hosted PR workflow and all six regression shards passed, including 527 tests in the combined receiver and provider suite. NetRatel's hosted tests reported 888 component, 1,049 infrastructure, 2,727 remaining Core, 1,881 API-classified Core, and 42 API integration tests passed. Its first run reached the job time limit during receipt upload. The same revision was rerun. The release rehearsals build from the branches without publishing corrective versions.
 
 Production owner acceptance remains pending. [Operator setup](../integrations/netratel-pairing.md#route-monitoring-incidents-to-a-named-queue)
