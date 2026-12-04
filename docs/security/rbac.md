@@ -26,11 +26,11 @@ dependencies and current API authority; rejected saves keep the draft. Cancel
 asks before discarding changed drafts. Editing cannot change role ownership.
 
 Built-in roles are protected. Instance administrators can create tenant-owned
-custom roles in **Administration → Roles & Permissions**. A custom role can
+custom roles in **Administration → People & Organizations → Roles & Permissions**. A custom role can
 only contain the published assignable permissions, and write, delete and approval permissions must
 also include the corresponding tenant-wide `.Read` permission. `.User` remains
 limited to the linked contact’s own records; it is not a tenant-wide reader. A tenant administrator
-can use **Tenant roles** to create, edit, or delete custom roles owned by an
+with `Tenant.Roles.Assign` can use **Roles & Permissions** to create, edit or delete custom roles owned by an
 assigned tenant only. Its delegation ceiling is deliberately smaller: self
 service and the incident, request, and change read/write/delete/approval permissions. It
 cannot delegate tenant-management, data-management, or instance permissions.
@@ -41,7 +41,7 @@ Each incident, request and change belongs to Main Queue or one assigned support
 group. The queue is independent of the individual assignee. Existing tickets
 retain their assignees and enter Main Queue on upgrade.
 
-Create provider-owned groups in **People & Organizations → Support Routing**.
+Select the provider in **People & Organizations → Support Routing** before creating a provider-owned group.
 Add active support agents and configure coverage for each supported customer.
 Coverage complements the customer's existing IT support organization
 relationship. The Primary, Escalation and Backup settings describe support

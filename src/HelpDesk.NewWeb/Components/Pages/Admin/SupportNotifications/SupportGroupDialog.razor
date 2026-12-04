@@ -13,7 +13,7 @@
         <MudForm @ref="form" Model="model" Class="mt-2">
             @if (FixedOwnership)
             {
-                <MudText Typo="Typo.body2">@Organizations.FirstOrDefault(item => item.Id == model.OwningOrganizationId)?.Name</MudText>
+                <MudText Typo="Typo.body2">Owning organization: @(Organizations.FirstOrDefault(item => item.Id == model.OwningOrganizationId)?.Name ?? model.OwningOrganizationId)</MudText>
             }
             else
             {
@@ -50,7 +50,6 @@
         {
             OwningOrganizationId = Group?.OwningOrganizationId
                 ?? DefaultOwningOrganizationId
-                ?? Organizations.OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase).FirstOrDefault()?.Id
                 ?? string.Empty,
             Name = Group?.Name ?? string.Empty,
             Description = Group?.Description,

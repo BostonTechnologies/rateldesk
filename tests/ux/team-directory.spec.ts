@@ -20,7 +20,7 @@ test('Team synthetic before and after evidence and sticky action geometry', asyn
       await page.evaluate(async () => { await document.fonts.ready; });
       if (!baseline) {
         const directory = page.locator('.team-directory');
-        await expect(directory.getByText('137 team members', { exact: true })).toBeVisible();
+        await expect(directory.getByText('137 support agents', { exact: true })).toBeVisible();
         await expect(directory.locator('.team-row-actions')).toHaveCount(25);
         const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 2);
         expect(overflow).toBe(false);
@@ -82,7 +82,7 @@ test.describe('Team bounded queries and explicit lifecycle actions', () => {
     await request.get(`${fixture}/reject-delete?value=false`);
     await page.getByRole('dialog').getByRole('button', { name: 'Delete user', exact: true }).click();
     await expect(page.getByRole('dialog')).toBeHidden();
-    await expect(page.getByText('136 team members', { exact: true })).toBeVisible();
+    await expect(page.getByText('136 support agents', { exact: true })).toBeVisible();
     await page.locator('tbody tr').first().getByRole('button', { name: 'Disable sign-in', exact: true }).click();
     await expect(page.getByRole('dialog')).toContainText('reversible account setting');
     await page.getByRole('dialog').getByRole('button', { name: 'Disable sign-in', exact: true }).click();
@@ -95,21 +95,21 @@ test.describe('Team bounded queries and explicit lifecycle actions', () => {
     await open(page);
     await page.getByRole('combobox', { name: 'Application access', exact: true }).click();
     await page.getByRole('option', { name: 'Disabled', exact: true }).click();
-    await expect(page.getByText('28 team members', { exact: true })).toBeVisible();
+    await expect(page.getByText('28 support agents', { exact: true })).toBeVisible();
     await page.getByRole('combobox', { name: 'Self-service cohort', exact: true }).click();
     await page.getByRole('option', { name: 'Testing', exact: true }).click();
-    await expect(page.getByText('14 team members', { exact: true })).toBeVisible();
+    await expect(page.getByText('14 support agents', { exact: true })).toBeVisible();
     await page.getByRole('textbox', { name: 'Role or scoped role key', exact: true }).fill('Technician');
-    await expect(page.getByText('5 team members', { exact: true })).toBeVisible();
+    await expect(page.getByText('5 support agents', { exact: true })).toBeVisible();
     await page.getByRole('combobox', { name: 'Organization', exact: true }).fill('Synthetic team 0');
     await page.getByRole('option', { name: 'Synthetic team 0', exact: true }).click();
-    await expect(page.getByText('2 team members', { exact: true })).toBeVisible();
+    await expect(page.getByText('2 support agents', { exact: true })).toBeVisible();
     await expect(page).toHaveURL(/organizationId=team-org-0/);
     await page.reload();
-    await expect(page.getByText('2 team members', { exact: true })).toBeVisible();
+    await expect(page.getByText('2 support agents', { exact: true })).toBeVisible();
     await expect(page.getByRole('combobox', { name: 'Organization', exact: true })).toHaveValue('Synthetic team 0');
     await page.getByRole('button', { name: 'Clear filters', exact: true }).click();
-    await expect(page.getByText('137 team members', { exact: true })).toBeVisible();
+    await expect(page.getByText('137 support agents', { exact: true })).toBeVisible();
     await expect(page.locator('tbody tr')).toHaveCount(25);
   });
   test('late search results cannot replace a newer query, and errors are retryable', async ({ page, request }) => {
@@ -127,7 +127,7 @@ test.describe('Team bounded queries and explicit lifecycle actions', () => {
     await request.get(`${fixture}/unavailable?value=false`);
     await page.getByRole('button', { name: 'Retry', exact: true }).click();
     await expect(page.getByText('Synthetic person 132', { exact: true })).toBeVisible();
-    await search.fill('no such identity'); await expect(page.getByText('No team members match these filters.', { exact: true })).toBeVisible();
+    await search.fill('no such identity'); await expect(page.getByText('No support agents match these filters.', { exact: true })).toBeVisible();
   });
   test('deleting the final remaining row clamps the current final page and returns focus to the directory', async ({ page, request }) => {
     await request.get(`${fixture}/count?value=126`);
@@ -137,10 +137,10 @@ test.describe('Team bounded queries and explicit lifecycle actions', () => {
     await page.getByRole('button', { name: 'Delete user', exact: true }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Delete user', exact: true }).click();
     await expect(page.getByRole('dialog')).toBeHidden();
-    await expect(page.getByText('125 team members', { exact: true })).toBeVisible();
+    await expect(page.getByText('125 support agents', { exact: true })).toBeVisible();
     await expect(page.locator('tbody tr')).toHaveCount(25);
     await expect(page).toHaveURL(/page=5/);
-    await expect(page.getByRole('region', { name: /^Team directory\./ })).toBeFocused();
+    await expect(page.getByRole('region', { name: /^Support Agents directory\./ })).toBeFocused();
   });
 });
 

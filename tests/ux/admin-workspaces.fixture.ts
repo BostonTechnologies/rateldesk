@@ -68,10 +68,15 @@ test('synthetic before and after workspace evidence', async ({ page }, info) => 
     await page.setViewportSize({ width, height: 900 });
     await open(page, path);
     await expect(page.locator('html')).toHaveAttribute('data-helpdesk-theme', theme);
+    if (name === 'routing') {
+     await page.getByRole('tab', { name: 'Support groups', exact: true }).click();
+     await expect(page.getByRole('button', { name: 'Add Group' })).toBeEnabled();
+    }
     await page.waitForTimeout(350);
     if (!baseline) {
      await expect(page.locator(selector)).toBeVisible();
      await expect(page.getByRole('tab').first()).toBeVisible();
+     await expect(page.locator('.workspace-tabs [aria-current=page]')).toBeInViewport({ ratio: 1 });
      const geometry = await page.locator(selector).evaluate(el => ({ scroll: el.scrollWidth, client: el.clientWidth }));
      expect(geometry.scroll).toBeLessThanOrEqual(geometry.client + 2);
     }
@@ -84,6 +89,82 @@ test('synthetic before and after workspace evidence', async ({ page }, info) => 
 
 test.describe('focused admin tasks', () => {
  test.skip(baseline, 'Baseline is captured as before evidence only.');
+ test('administration workspace tabs keep legacy URLs, query context and one sidebar owner', async ({ page }) => {
+  const primary = page.getByRole('navigation', { name: 'Primary navigation' });
+  const people = page.getByRole('navigation', { name: 'People & Organizations' });
+  const automation = page.getByRole('navigation', { name: 'Automation' });
+  await open(page, '/admin/roles?organizationId=org-1&tab=built-in');
+  await expect(people.getByRole('link')).toHaveText(['Support Agents', 'Customer Contacts', 'Organizations', 'Support Routing', 'Service Levels', 'Roles & Permissions']);
+  await expect(people.locator('[aria-current=page]')).toHaveText('Roles & Permissions');
+  await expect(primary.locator('[aria-current=page]')).toHaveText('People & Organizations');
+  await expect(primary.getByRole('navigation', { name: 'Resources', exact: true })).toHaveCount(0);
+  await expect(primary.getByRole('link', { name: 'Roles & Permissions', exact: true })).toHaveCount(0);
+  await expect(primary.getByRole('link', { name: 'Assets', exact: true })).toHaveAttribute('href', 'assets');
+  const routing = people.getByRole('link', { name: 'Support Routing', exact: true });
+  await routing.focus();
+  await expect(routing).toBeFocused();
+  await routing.press('Enter');
+  await expect(page).toHaveURL(/\/admin\/support-routing\?organizationId=org-1$/);
+  await page.goBack();
+  await expect(page.getByRole('tab', { name: 'Built-in roles (1)' })).toHaveAttribute('aria-selected', 'true');
+  await page.goForward();
+  await expect(people.locator('[aria-current=page]')).toHaveText('Support Routing');
+  await open(page, '/admin/resources/data-management?organizationId=org-1');
+  await expect(automation.getByRole('link')).toHaveText(['Rules', 'Service Catalog', 'Webhooks', 'Data Management']);
+  await expect(automation.locator('[aria-current=page]')).toHaveText('Data Management');
+  await expect(primary.locator('[aria-current=page]')).toHaveText('Automation');
+  await reload(page);
+  await expect(page).toHaveURL(/\/admin\/resources\/data-management\?organizationId=org-1$/);
+  await expect(page.getByRole('tab', { name: 'Schema', exact: true })).toBeVisible();
+  await open(page, '/assets');
+  await expect(primary.locator('[aria-current=page]')).toHaveText('Assets');
+ });
+
+ test('data-only, roles-only and settings-only grants open their permitted workspace tabs', async ({ page }, info) => {
+  const primary = page.getByRole('navigation', { name: 'Primary navigation' });
+  const automation = page.getByRole('navigation', { name: 'Automation' });
+  const people = page.getByRole('navigation', { name: 'People & Organizations' });
+  const dataHost = 'https://127.0.0.1:5184';
+  await page.goto(`${dataHost}/auth/development`);
+  await open(page, `${dataHost}/home`);
+  await primary.getByRole('button', { name: 'Toggle Administration', exact: true }).click();
+  await primary.getByRole('link', { name: 'Automation', exact: true }).click();
+  await expect(page).toHaveURL(/\/admin\/resources\/data-management$/);
+  await expect(automation.getByRole('link')).toHaveText(['Data Management']);
+  await expect(primary.locator('[aria-current=page]')).toHaveText('Automation');
+  await expect(primary.getByRole('link', { name: 'People & Organizations', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Data Management', exact: true })).toBeVisible();
+  await settleEvidence(page);
+  await page.screenshot({ path: info.outputPath('data-management-only.png') });
+  for (const route of ['/admin/automation', '/admin/requests/services', '/admin/ai-assistant-webhooks', '/admin/roles', '/assets']) {
+   await page.goto(`${dataHost}${route}`);
+   await expect(page).toHaveURL(/\/access-denied(?:\?|$)/);
+  }
+
+  const rolesHost = 'https://127.0.0.1:5185';
+  await page.goto(`${rolesHost}/auth/development`);
+  await open(page, `${rolesHost}/admin/users`);
+  await expect(people.getByRole('link')).toHaveText(['Support Agents', 'Organizations', 'Roles & Permissions']);
+  await people.getByRole('link', { name: 'Roles & Permissions', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Create custom role', exact: true })).toBeEnabled();
+  await expect(primary.locator('[aria-current=page]')).toHaveText('People & Organizations');
+  await expect(primary.getByRole('link', { name: 'Automation', exact: true })).toHaveCount(0);
+
+  const settingsHost = 'https://127.0.0.1:5186';
+  await page.goto(`${settingsHost}/auth/development`);
+  await open(page, `${settingsHost}/admin/support-routing?organizationId=org-1`);
+  await expect(people.getByRole('link')).toHaveText(['Organizations', 'Support Routing']);
+  await page.getByRole('tab', { name: 'Support groups', exact: true }).click();
+  await expect(page.getByRole('cell', { name: 'Atlas on-call', exact: true })).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'Birch on-call', exact: true })).toHaveCount(0);
+  await open(page, `${settingsHost}/admin/support-routing?organizationId=org-2`);
+  await page.getByRole('tab', { name: 'Support groups', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Add Group' })).toBeDisabled();
+  await expect(page.getByRole('cell', { name: 'Shared desk', exact: true })).toHaveCount(0);
+  await page.goto(`${settingsHost}/admin/roles`);
+  await expect(page).toHaveURL(/\/access-denied(?:\?|$)/);
+ });
+
  test('every workspace tab is keyboard reachable without creating work', async ({ page, request }, info) => {
   await page.setViewportSize({ width: 320, height: 900 });
   for (const [, path] of routes) {
@@ -280,7 +361,7 @@ test.describe('focused admin tasks', () => {
   await page.getByRole('tab', { name: 'Reporting', exact: true }).click();
   await expect(page.getByRole('textbox', { name: 'Timezone', exact: true })).toHaveValue('UTC');
   await select(page, 'Tenant', 'Birch Tenant'); await page.getByRole('button', { name: 'Keep editing' }).click();
-  await expect(page.getByRole('combobox', { name: 'Tenant', exact: true })).toContainText('Atlas Tenant');
+  await expect(page.getByRole('combobox', { name: /^Tenant\*?$/ })).toHaveValue('Atlas Tenant');
   await request.get(`${fixture}/fault?mode=save`); await page.getByRole('button', { name: 'Save subscription' }).click();
   await expect(page.getByText('Subscription could not be saved. Your edits are retained.')).toBeVisible();
   await page.getByRole('button', { name: 'Save subscription' }).click();
@@ -297,7 +378,7 @@ test.describe('focused admin tasks', () => {
   await select(page, 'Tenant', 'Birch Tenant');
   // A tenant change replaces the keyed tab set. Wait for its default panel
   // before clicking Reporting so the click cannot target the previous tenant.
-  await expect(page.getByRole('combobox', { name: 'Tenant', exact: true })).toContainText('Birch Tenant');
+  await expect(page.getByRole('combobox', { name: /^Tenant\*?$/ })).toHaveValue('Birch Tenant');
   await expect(page.getByRole('tab', { name: 'Policies', exact: true })).toHaveAttribute('aria-selected', 'true');
   await page.getByRole('tab', { name: 'Reporting', exact: true }).click();
   await expect(page.getByRole('tabpanel', { name: 'Reporting', exact: true })).toBeVisible();
@@ -308,13 +389,18 @@ test.describe('focused admin tasks', () => {
   await expect(page.getByRole('tab')).toHaveCount(3);
   await expect(page.getByText('Support Coverage', { exact: true })).toBeVisible();
   await expect(page.getByText('Notification Rules', { exact: true })).not.toBeVisible();
+  await expect(page.getByRole('cell', { name: 'Primary support', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Add Route' }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
+  await select(page, 'Support group', 'Primary support (Support Provider)');
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   await select(page, 'Routing concern', 'Notification rules');
   await expect(page.getByText('Notification Rules', { exact: true })).toBeVisible();
   await page.getByRole('tab', { name: 'Diagnostics', exact: true }).click();
   await expect(page.getByText('Recipient Preview', { exact: true })).toBeVisible();
+  await select(page, 'Preview event', 'Ticket assigned to support group');
+  await page.getByRole('combobox', { name: 'Destination support group', exact: true }).click({ timeout: 8_000 });
+  await page.getByRole('option', { name: 'Primary support', exact: true }).click({ timeout: 8_000 });
   await page.getByRole('button', { name: 'Bootstrap Defaults', exact: true }).click();
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   expect((await (await request.get(`${fixture}/state`)).json()).saves).toHaveLength(0);
@@ -327,6 +413,122 @@ test.describe('focused admin tasks', () => {
   expect(state.saves).toHaveLength(1);
   expect(state.saves[0].payload).toMatchObject({ customerOrganizationId: 'org-1', providerOrganizationId: 'provider', supportGroupId: 'group-1', role: 0, isEnabled: false });
  });
+
+ test('support group ownership scopes search, paging, creation and member changes', async ({ page, request }) => {
+  await request.get(`${fixture}/many-groups`);
+  await open(page, '/admin/support-routing?organizationId=org-1');
+  const add = page.getByRole('button', { name: 'Add Group', exact: true });
+  const supportTab = page.getByRole('tab', { name: 'Support groups', exact: true });
+  const search = page.getByRole('textbox', { name: 'Search groups', exact: true });
+  await supportTab.click();
+  await expect(add).toBeEnabled();
+  await expect(page.getByRole('combobox', { name: /^Organization\*?$/ })).toHaveCount(1);
+  await expect(page.getByRole('combobox', { name: /^Owner organization\*?$/ })).toHaveCount(0);
+  await expect(page.getByRole('cell', { name: 'Primary support', exact: true })).toHaveCount(0);
+  await search.fill('Retired');
+  await expect(page.getByRole('cell', { name: 'Retired Atlas desk', exact: true })).toHaveCount(0);
+  await page.getByRole('switch', { name: 'Show disabled groups', exact: true }).check();
+  await expect(page.getByRole('cell', { name: 'Retired Atlas desk', exact: true })).toBeVisible();
+  await search.clear();
+  await page.getByRole('button', { name: 'Next page', exact: true }).click();
+  await expect(page.getByRole('cell', { name: 'Atlas on-call', exact: true })).toBeVisible();
+  await select(page, 'Organization', 'Birch Tenant');
+  await expect(page).toHaveURL(/organizationId=org-2$/);
+  await expect(page.getByRole('cell', { name: 'Birch on-call', exact: true })).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'Atlas on-call', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Previous page', exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+  await expect(add).toBeEnabled();
+
+  const dialog = page.getByRole('dialog');
+  await add.click();
+  await expect(dialog).toContainText('Owning organization: Birch Tenant');
+  await expect(dialog.getByRole('combobox', { name: /^Owning organization\*?$/ })).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+  expect((await (await request.get(`${fixture}/state`)).json()).saves).toHaveLength(0);
+  await add.click();
+  await dialog.getByRole('textbox', { name: /^Name\*?$/ }).fill('Synthetic Birch queue');
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  const created = page.getByRole('row').filter({ hasText: 'Synthetic Birch queue' });
+  await expect(created).toBeVisible();
+  await expect(add).toBeEnabled();
+  await created.getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(dialog.getByRole('combobox', { name: /^Owning organization\*?$/ })).toHaveValue('Birch Tenant');
+  await dialog.getByRole('textbox', { name: 'Description', exact: true }).fill('Updated Birch queue');
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect.poll(async () => (await (await request.get(`${fixture}/state`)).json()).saves.at(-1)).toMatchObject({
+   method: 'PUT', payload: { owningOrganizationId: 'org-2', description: 'Updated Birch queue' }
+  });
+  await expect(created).toContainText('Updated Birch queue');
+  await expect(add).toBeEnabled();
+  await created.getByRole('button', { name: 'Disable', exact: true }).click();
+  await expect(created).toHaveCount(0);
+  await expect(add).toBeEnabled();
+  await page.getByRole('switch', { name: 'Show disabled groups', exact: true }).check();
+  await created.getByRole('button', { name: 'Enable', exact: true }).click();
+  await expect(created.getByRole('button', { name: 'Disable', exact: true })).toBeVisible();
+  await expect(add).toBeEnabled();
+  await created.getByRole('button', { name: 'Manage Members', exact: true }).click();
+  await expect(dialog).toContainText('Birch Tenant');
+  await dialog.getByRole('combobox', { name: 'User', exact: true }).click();
+  await page.getByRole('option', { name: 'Synthetic Operator (operator@example.test)', exact: true }).click({ timeout: 8_000 });
+  await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(dialog.getByRole('cell', { name: 'Synthetic Operator', exact: true })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).last().click();
+  await expect(add).toBeEnabled();
+  await created.getByRole('button', { name: 'Delete', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(created).toHaveCount(0);
+  await expect(add).toBeEnabled();
+
+  const { saves } = await (await request.get(`${fixture}/state`)).json();
+  expect(saves.map(({ path, method }: { path: string; method: string }) => [method, path])).toEqual([
+   ['POST', '/api/v1/support/groups'], ['PUT', '/api/v1/support/groups/created-group'],
+   ['PUT', '/api/v1/support/groups/created-group'], ['PUT', '/api/v1/support/groups/created-group'],
+   ['POST', '/api/v1/support/groups/created-group/members'], ['DELETE', '/api/v1/support/groups/created-group']
+  ]);
+  expect(saves.slice(0, 4).map((save: {payload: { owningOrganizationId: string }}) => save.payload.owningOrganizationId)).toEqual(Array(4).fill('org-2'));
+  expect(saves[0].payload.notifyMembersOnAssignment).toBe(true);
+  await select(page, 'Organization', 'Cedar Tenant');
+  await expect(add).toBeEnabled();
+  await expect(page.getByText('No support groups match the current filters.')).toBeVisible();
+  await open(page, '/admin/support-routing?organizationId=missing');
+  await supportTab.click();
+  await expect(add).toBeDisabled();
+  await expect(page.getByText('Select an available organization to manage support routing.')).toBeVisible();
+ });
+
+ test('support group loading fences an old failure and refreshes only the selected organization', async ({ page, request }) => {
+  await open(page, '/admin/support-routing?organizationId=org-1');
+  await page.getByRole('tab', { name: 'Support groups', exact: true }).click();
+  const add = page.getByRole('button', { name: 'Add Group', exact: true });
+  await expect(add).toBeEnabled();
+  await request.get(`${fixture}/fault?mode=hold-groups`);
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+  const rejectedRead = page.waitForResponse(response =>
+   response.url().endsWith('/session/support-routing/groups') && response.status() === 400);
+  try {
+   await expect.poll(async () => (await (await request.get(`${fixture}/state`)).json()).groupReadHeld).toBe(true);
+   await expect(add).toBeDisabled();
+   await select(page, 'Organization', 'Birch Tenant');
+   await expect(page.getByRole('cell', { name: 'Birch on-call', exact: true })).toBeVisible();
+   await expect(add).toBeEnabled();
+  } finally {
+   await request.get(`${fixture}/release-group-read`);
+  }
+  await rejectedRead;
+  await expect(page.getByText(/Routing could not be loaded/)).toHaveCount(0);
+  await expect(page.getByRole('cell', { name: 'Atlas on-call', exact: true })).toHaveCount(0);
+  await request.get(`${fixture}/fault?mode=groups-unavailable`);
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+  await expect(page.getByText(/Routing could not be loaded/)).toBeVisible();
+  await expect(add).toBeDisabled();
+  await expect(page.getByRole('cell', { name: 'Birch on-call', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+  await expect(add).toBeEnabled();
+  await expect(page.getByRole('cell', { name: 'Birch on-call', exact: true })).toBeVisible();
+ });
+
  test('delegated role editor retains permission ceiling and read-only users cannot enter admin routes', async ({ page }) => {
   await page.goto('https://127.0.0.1:5181/auth/development'); await open(page, 'https://127.0.0.1:5181/admin/roles');
   await page.getByRole('button', { name: 'Create custom role' }).click();
@@ -337,6 +539,10 @@ test.describe('focused admin tasks', () => {
   await roleEditor.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(roleEditor).toBeHidden();
   await open(page, 'https://127.0.0.1:5181/admin/resources/data-management');
+  const primary = page.getByRole('navigation', { name: 'Primary navigation' });
+  await expect(primary.getByRole('button', { name: 'Toggle Administration', exact: true })).toHaveCount(1);
+  await expect(primary.locator('[aria-current=page]')).toHaveText('Automation');
+  await expect(page.getByRole('navigation', { name: 'Automation' }).getByRole('link')).toHaveText(['Data Management']);
   await expect(page.getByRole('combobox', { name: /^Organization\*?$/ })).toHaveValue('Atlas Tenant');
   await page.getByRole('combobox', { name: /^Organization\*?$/ }).fill('Birch');
   await expect(page.getByRole('option',{name:'Birch Tenant',exact:true})).toHaveCount(0);

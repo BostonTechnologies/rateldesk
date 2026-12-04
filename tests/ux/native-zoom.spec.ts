@@ -85,6 +85,13 @@ for (const theme of ['light', 'dark']) for (const width of [1280, 1920]) {
         await settleFiniteAnimations(page);
         await expect(page.locator('html')).toHaveAttribute('data-helpdesk-theme', theme);
         await expect(page.locator('#blazor-error-ui')).not.toBeVisible();
+        if (suite === 'admin') {
+          const workspace = route === '/admin/resources/data-management' ? 'Automation' : 'People & Organizations';
+          const activeTab = page.getByRole('navigation', { name: workspace, exact: true }).locator('[aria-current=page]');
+          await expect(activeTab).toBeInViewport({ ratio: 1 });
+          await activeTab.focus();
+          await expect(activeTab).toBeFocused();
+        }
         const tabs = page.getByRole('tab');
         for (let index = 0; index < await tabs.count(); index++) {
           await tabs.nth(index).scrollIntoViewIfNeeded();
@@ -92,6 +99,15 @@ for (const theme of ['light', 'dark']) for (const width of [1280, 1920]) {
           await expect(tabs.nth(index)).toBeFocused();
           await tabs.nth(index).press('Enter');
           await expect(tabs.nth(index)).toHaveAttribute('aria-selected', 'true');
+        }
+        if (suite === 'admin' && route === '/admin/support-routing') {
+          const supportGroups = page.getByRole('tab', { name: 'Support groups', exact: true });
+          await supportGroups.focus();
+          await supportGroups.press('Enter');
+          await expect(supportGroups).toHaveAttribute('aria-selected', 'true');
+          await expect(page.getByRole('combobox', { name: /^Organization\*?$/ })).toHaveCount(1);
+          await expect(page.getByRole('textbox', { name: 'Search groups', exact: true })).toBeVisible();
+          await expect(page.getByRole('cell', { name: 'Atlas on-call', exact: true })).toBeVisible();
         }
         if (suite === 'operations' && ['/tasks', '/notifications', '/admin/email-rules'].includes(route)) {
           if (route === '/admin/email-rules') {

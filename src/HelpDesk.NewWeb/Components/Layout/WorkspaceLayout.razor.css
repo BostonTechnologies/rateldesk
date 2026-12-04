@@ -1,1 +1,5 @@
 .workspace-header { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; min-width: 0; margin-bottom: .5rem; }
+.workspace-header ::deep .workspace-tabs { flex-wrap: wrap; }
+@media (max-width: 40rem) {
+    .workspace-header ::deep .workspace-tabs a { padding-inline: .5rem; font-size: .875rem; }
+}

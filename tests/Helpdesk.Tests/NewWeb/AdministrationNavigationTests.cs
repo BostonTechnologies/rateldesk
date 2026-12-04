@@ -31,8 +31,8 @@ public class AdministrationNavigationTests
         Assert.Equal(1, Count("Href=\"/admin/automation\""));
         Assert.Contains("\"admin/requests/services\"", Source, StringComparison.Ordinal);
         Assert.Contains("\"admin/ai-assistant-webhooks\"", Source, StringComparison.Ordinal);
+        Assert.Contains("\"admin/resources/data-management\"", Source, StringComparison.Ordinal);
         Assert.Contains("admin/orchestration/orchestration", Source, StringComparison.Ordinal);
-        Assert.Contains("\"admin/requests/services\"", Source, StringComparison.Ordinal);
     }
 
     [Fact]
