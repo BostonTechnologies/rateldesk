@@ -20,8 +20,8 @@ public sealed class NavMenuRenderedTests
     private static readonly string[] Account = ["home", "auth", "notifications"];
     private static readonly string[] GlobalAdministration =
     [
-        "/admin/users", "/admin/roles", "/admin/email-settings", "/admin/integration",
-        "/admin/automation", "/admin/categories", "/admin/branding"
+        "/admin/users", "/admin/email-settings", "/admin/integration",
+        "/admin/automation", "/admin/categories", "/admin/branding", "assets"
     ];
 
     [Fact]
@@ -31,12 +31,13 @@ public sealed class NavMenuRenderedTests
         var menu = context.Render<NavMenu>();
         var expected = Account.Concat(GlobalAdministration).Concat([
             "self-service", "incidents", "requests", "tasks", "changes",
-            "/ops", "/ai/chat", "assets", "/admin/resources/data-management"
+            "/ops", "/ai/chat"
         ]).OrderBy(route => route).ToArray();
 
         Assert.Equal(expected, Hrefs(menu));
         Assert.Single(menu.FindAll("nav[aria-label='Primary navigation']"));
-        Assert.Equal(1, menu.FindComponents<MudNavGroup>().Count(group => group.Instance.Title == "Administration"));
+        Assert.Equal(GlobalAdministration, Group(menu, "Administration").FindAll("a").Select(link => link.GetAttribute("href")));
+        Assert.DoesNotContain(menu.FindComponents<MudNavGroup>(), group => group.Instance.Title == "Resources");
         Assert.Contains("A very long account name for the customer support team", menu.Markup);
     }
 
@@ -77,12 +78,13 @@ public sealed class NavMenuRenderedTests
     [InlineData("Request.Manager", "requests,tasks,/ops,/ai/chat", "Workspace,Operations")]
     [InlineData("Change.Read", "changes,/ai/chat", "Workspace")]
     [InlineData("Change.Manager", "changes,/ops,/ai/chat", "Workspace,Operations")]
-    [InlineData("DataManagement.Admin", "/admin/resources/data-management", "Resources")]
-    [InlineData("Tenant.Roles.Assign", "/admin/users,/admin/roles", "Administration")]
+    [InlineData("DataManagement.Admin", "/admin/resources/data-management", "Administration")]
+    [InlineData("Tenant.Roles.Assign", "/admin/users", "Administration")]
+    [InlineData("Tenant.Roles.Assign,DataManagement.Admin", "/admin/users,/admin/resources/data-management", "Administration")]
     [InlineData("Tenant.Settings.Manage", "/admin/organizations,/account/integration-credentials", "Administration")]
-    public async Task Scoped_roles_keep_exact_leaf_visibility_and_hide_empty_groups(string role, string routes, string groups)
+    public async Task Scoped_roles_keep_exact_leaf_visibility_and_hide_empty_groups(string roles, string routes, string groups)
     {
-        await using var context = Context(role);
+        await using var context = Context(roles.Split(','));
         context.Authorization.SetClaims(new Claim("organization_id", "test-tenant"));
         var menu = context.Render<NavMenu>();
         Assert.Equal(Account.Concat(routes.Split(',')).OrderBy(route => route), Hrefs(menu));
@@ -98,8 +100,12 @@ public sealed class NavMenuRenderedTests
     [InlineData("Tenant.Users.Manage", "/admin/users", "Support Agents", "Support Agents")]
     [InlineData("Tenant.Settings.Manage", "/tenant-settings", "Organizations,Support Routing", "Organizations")]
     [InlineData("Tenant.Settings.Manage", "/admin/support-routing", "Organizations,Support Routing", "Support Routing")]
-    [InlineData("Tenant.Roles.Assign", "/admin/organizations", "Support Agents,Organizations", "Organizations")]
-    [InlineData("HelpdeskAdmin", "/admin/requests/services/example", "Rules,Service Catalog,Webhooks", "Service Catalog")]
+    [InlineData("Tenant.Roles.Assign", "/admin/organizations", "Support Agents,Organizations,Roles & Permissions", "Organizations")]
+    [InlineData("Tenant.Roles.Assign", "/admin/roles?tab=built-in", "Support Agents,Organizations,Roles & Permissions", "Roles & Permissions")]
+    [InlineData("HelpdeskAdmin", "/admin/roles?organizationId=example", "Support Agents,Customer Contacts,Organizations,Support Routing,Service Levels,Roles & Permissions", "Roles & Permissions")]
+    [InlineData("HelpdeskAdmin", "/admin/requests/services/example", "Rules,Service Catalog,Webhooks,Data Management", "Service Catalog")]
+    [InlineData("HelpdeskAdmin", "/admin/resources/data-management", "Rules,Service Catalog,Webhooks,Data Management", "Data Management")]
+    [InlineData("DataManagement.Admin", "/admin/resources/data-management?organizationId=example", "Data Management", "Data Management")]
     public async Task Hub_tabs_filter_by_role_and_highlight_the_active_route(string role, string route, string labels, string current)
     {
         await using var context = Context(role);
@@ -130,6 +136,9 @@ public sealed class NavMenuRenderedTests
     [InlineData("/self-service/request/example", "self-service")]
     [InlineData("/admin/automation", "/admin/automation")]
     [InlineData("/admin/automation/edit/example", "/admin/automation")]
+    [InlineData("/admin/resources/data-management?organizationId=example", "/admin/automation")]
+    [InlineData("/admin/roles?tab=built-in", "/admin/users")]
+    [InlineData("/assets/example", "assets")]
     [InlineData("/admin/automation/integration", "/admin/integration")]
     [InlineData("/admin/automation/integration/orchestrator/", "/admin/integration")]
     [InlineData("/admin/integrations?section=all", "/admin/integration")]
@@ -176,7 +185,9 @@ public sealed class NavMenuRenderedTests
     [InlineData("/self-service/my-requests", "")]
     [InlineData("/incidents/detail/example", "Workspace")]
     [InlineData("/ops/slas", "Operations")]
-    [InlineData("/admin/resources/data-management", "Resources")]
+    [InlineData("/admin/resources/data-management", "Administration")]
+    [InlineData("/admin/roles", "Administration")]
+    [InlineData("/assets/example", "Administration")]
     [InlineData("/admin/users", "Administration")]
     [InlineData("/admin/email-rules", "Administration")]
     [InlineData("/settings/connectivity", "Administration")]
@@ -241,6 +252,19 @@ public sealed class NavMenuRenderedTests
         Assert.Equal("People & Organizations", menu.Find("a.active").TextContent.Trim());
         Assert.DoesNotContain("/admin/customers", Hrefs(menu));
         Assert.DoesNotContain("/admin/tenant-sla-settings", Hrefs(menu));
+    }
+
+    [Theory]
+    [InlineData("/admin/roles?tab=built-in", "/admin/users")]
+    [InlineData("/admin/resources/data-management?organizationId=example", "/admin/resources/data-management")]
+    public async Task Mixed_delegated_grants_expand_one_group_and_select_the_owning_workspace(string route, string href)
+    {
+        await using var context = Context("DataManagement.Admin", "Tenant.Roles.Assign", "Tenant.Settings.Manage");
+        context.Services.GetRequiredService<NavigationManager>().NavigateTo(route);
+        var menu = context.Render<NavMenu>();
+        AssertCurrent(menu, href);
+        Assert.Single(menu.FindAll(".nav-section-heading"), heading => heading.TextContent == "Administration");
+        Assert.Equal("true", Group(menu, "Administration").Find("button").GetAttribute("aria-expanded"));
     }
 
     [Fact]

@@ -8,25 +8,9 @@
 @inject ISnackbar Snackbar
 
 <MudPaper Class="pa-2" Elevation="0">
-<fieldset disabled="@IsBusy" class="routing-editor-controls">
-    <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-3">
-        <div>
-            <MudText Typo="Typo.h6">Support Groups</MudText>
-            <MudText Typo="Typo.body2" Class="text-secondary">Provider-owned teams that can receive routing notifications and support customer organizations.</MudText>
-        </div>
-        <MudSpacer />
-        <MudButton Variant="Variant.Filled"
-                   Color="Color.Primary"
-                   Size="Size.Small"
-                   Disabled="@(FixedOwnership && string.IsNullOrWhiteSpace(DefaultOwningOrganizationId))"
-                   StartIcon="@Icons.Material.Filled.Add"
-                   OnClick="@(() => RunActionAsync(OpenCreateGroupDialogAsync))">
-            Add Group
-        </MudButton>
-    </MudStack>
-
+<fieldset disabled="@(IsBusy || !CanManageGroups)" class="routing-editor-controls">
     <MudGrid Spacing="2" Class="mb-3">
-        <MudItem xs="12" md="5">
+        <MudItem xs="12" md="7">
             <MudTextField @bind-Value="groupSearch"
                           Label="Search groups"
                           Variant="Variant.Outlined"
@@ -35,14 +19,18 @@
                           AdornmentIcon="@Icons.Material.Filled.Search"
                           Immediate="true" />
         </MudItem>
-        @if (!FixedOwnership)
-        {
-        <MudItem xs="12" md="4">
-            <OrganizationSearchPicker SearchUrl="api/v1/admin/directories/organizations/search" AutoSelectSingle="false" Label="Owner organization" @bind-Value="ownerFilter" Required="false" Placeholder="All organizations" />
-        </MudItem>
-        }
         <MudItem xs="12" md="3" Class="d-flex align-center">
             <MudSwitch T="bool" @bind-Value="showDisabled" Label="Show disabled groups" />
+        </MudItem>
+        <MudItem xs="12" md="2" Class="d-flex align-center justify-end">
+            <MudButton Variant="Variant.Filled"
+                       Color="Color.Primary"
+                       Size="Size.Small"
+                       Disabled="@(!CanManageGroups)"
+                       StartIcon="@Icons.Material.Filled.Add"
+                       OnClick="@(() => RunActionAsync(OpenCreateGroupDialogAsync))">
+                Add Group
+            </MudButton>
         </MudItem>
     </MudGrid>
 
@@ -69,11 +57,11 @@
             <MudTd DataLabel="Assignment email">@AssignmentEmailStatus(context)</MudTd>
             <MudTd Class="text-end">
                 <MudStack Row="true" Justify="Justify.FlexEnd" Spacing="1">
-                    <WorkspaceAction OnClick="@(() => RunActionAsync(() => OpenEditGroupDialogAsync(context)))" Label="Edit" Icon="@Icons.Material.Outlined.Edit" />
+                    <WorkspaceAction OnClick="@(() => RunGroupActionAsync(context, OpenEditGroupDialogAsync))" Label="Edit" Icon="@Icons.Material.Outlined.Edit" />
                     <WorkspaceAction
-                               OnClick="@(() => RunActionAsync(() => ToggleGroupAsync(context)))" Label="@(context.IsEnabled ? "Disable" : "Enable")" Icon="@Icons.Material.Outlined.ToggleOn" />
-                    <WorkspaceAction OnClick="@(() => RunActionAsync(() => OpenMembersDialogAsync(context)))" Label="Manage Members" Icon="@Icons.Material.Outlined.Groups" />
-                    <WorkspaceAction OnClick="@(() => RunActionAsync(() => DeleteGroupAsync(context)))" Label="Delete" Icon="@Icons.Material.Outlined.DeleteOutline" />
+                               OnClick="@(() => RunGroupActionAsync(context, ToggleGroupAsync))" Label="@(context.IsEnabled ? "Disable" : "Enable")" Icon="@Icons.Material.Outlined.ToggleOn" />
+                    <WorkspaceAction OnClick="@(() => RunGroupActionAsync(context, OpenMembersDialogAsync))" Label="Manage Members" Icon="@Icons.Material.Outlined.Groups" />
+                    <WorkspaceAction OnClick="@(() => RunGroupActionAsync(context, DeleteGroupAsync))" Label="Delete" Icon="@Icons.Material.Outlined.DeleteOutline" />
                 </MudStack>
             </MudTd>
         </RowTemplate>
@@ -86,21 +74,21 @@
 </MudPaper>
 
 @code {
-    [Parameter] public List<SupportGroupDto> Groups { get; set; } = new();
+    [Parameter] public IEnumerable<SupportGroupDto> Groups { get; set; } = [];
     [Parameter] public List<OrganizationDto> Organizations { get; set; } = new();
     [Parameter] public List<UserDto> Users { get; set; } = new();
-    [Parameter] public string? DefaultOwningOrganizationId { get; set; }
+    [Parameter] public string? OwnerOrganizationId { get; set; }
+    [Parameter] public bool Loading { get; set; }
     [Parameter] public bool FixedOwnership { get; set; }
     [Parameter] public EventCallback OnChanged { get; set; }
 
     private string groupSearch = string.Empty;
-    private string? ownerFilter;
     private bool showDisabled;
+    private bool CanManageGroups => !Loading && OwnerOrganizationId is not null;
 
     private IEnumerable<SupportGroupDto> FilteredGroups
         => Groups
             .Where(x => showDisabled || x.IsEnabled)
-            .Where(x => string.IsNullOrWhiteSpace(ownerFilter) || string.Equals(x.OwningOrganizationId, ownerFilter, StringComparison.OrdinalIgnoreCase))
             .Where(x => string.IsNullOrWhiteSpace(groupSearch) ||
                         Contains(x.Name, groupSearch) ||
                         Contains(x.Description, groupSearch) ||
@@ -108,18 +96,23 @@
             .OrderBy(x => OrganizationName(x.OwningOrganizationId), StringComparer.OrdinalIgnoreCase)
             .ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase);
 
+    private Task RunGroupActionAsync(SupportGroupDto group, Func<SupportGroupDto, Task> action) =>
+        CanManageGroups && group.OwningOrganizationId == OwnerOrganizationId
+            ? RunActionAsync(() => action(group)) : Task.CompletedTask;
+
     private async Task OpenCreateGroupDialogAsync()
     {
+        if (!CanManageGroups || OwnerOrganizationId is not { } owner) return;
         var parameters = new DialogParameters
         {
             ["Organizations"] = Organizations,
-            ["FixedOwnership"] = FixedOwnership,
-            ["DefaultOwningOrganizationId"] = ownerFilter ?? DefaultOwningOrganizationId
+            ["FixedOwnership"] = true,
+            ["DefaultOwningOrganizationId"] = owner
         };
         var options = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, BackdropClick = false, CloseOnEscapeKey = false };
         var dialog = await DialogService.ShowAsync<SupportGroupDialog>("Create Support Group", parameters, options);
         var result = await dialog.Result;
-        if (IsDisposed || result?.Canceled != false || result.Data is not SupportGroupDialog.SupportGroupFormModel model)
+        if (IsDisposed || OwnerOrganizationId != owner || result?.Canceled != false || result.Data is not SupportGroupDialog.SupportGroupFormModel model)
         {
             return;
         }
@@ -128,7 +121,7 @@
         {
             await Client.CreateGroupAsync(new CreateSupportGroupDto
             {
-                OwningOrganizationId = model.OwningOrganizationId,
+                OwningOrganizationId = owner,
                 Name = model.Name,
                 Description = model.Description,
                 IsEnabled = model.IsEnabled,
@@ -149,8 +142,7 @@
         {
             ["Group"] = group,
             ["Organizations"] = Organizations,
-            ["FixedOwnership"] = FixedOwnership,
-            ["DefaultOwningOrganizationId"] = DefaultOwningOrganizationId
+            ["FixedOwnership"] = FixedOwnership
         };
         var options = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, BackdropClick = false, CloseOnEscapeKey = false };
         var dialog = await DialogService.ShowAsync<SupportGroupDialog>("Edit Support Group", parameters, options);

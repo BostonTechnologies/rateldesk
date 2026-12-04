@@ -16,6 +16,7 @@
 @inject IDialogService DialogService
 @inject ISnackbar Snackbar
 @inject AuthenticationStateProvider AuthenticationState
+@inject NavigationManager Navigation
 
 <PageTitle>Support Routing</PageTitle>
 
@@ -49,7 +50,7 @@
     <MudPaper Elevation="0" Class="pa-2 mb-2">
         <MudGrid Spacing="3" AlignItems="Center">
             <MudItem xs="12" md="6">
-                <OrganizationSearchPicker SearchUrl="@OrganizationSearchUrl" AutoSelectSingle="false" Value="@selectedOrganizationId" ValueChanged="@(id => OnOrganizationChangedAsync(id ?? string.Empty))" Clearable="false" Disabled="@(loading || editing)" />
+                <OrganizationSearchPicker SearchUrl="@OrganizationSearchUrl" AutoSelectSingle="false" Value="@selectedOrganizationId" ValueChanged="OnOrganizationChanged" Clearable="false" Disabled="@(access is null || editing)" />
             </MudItem>
             <MudItem xs="12" md="6">
                 <MudText Typo="Typo.overline">Selected organization</MudText>
@@ -114,10 +115,11 @@
         </MudTabPanel>
         }
         <MudTabPanel Text="Support groups">
-            <SupportGroupMembersPanel @key="selectedOrganizationId" BusyChanged="OnEditingChanged" Groups="supportGroups"
+            <SupportGroupMembersPanel @key="selectedOrganizationId" BusyChanged="OnEditingChanged" Groups="OwnedGroups"
                                       Organizations="organizations"
                                       Users="users"
-                                      DefaultOwningOrganizationId="@DefaultOwningOrganizationId"
+                                      OwnerOrganizationId="@GroupOwnerId"
+                                      Loading="loading"
                                       FixedOwnership="@(access?.IsHelpdeskAdmin != true)"
                                       OnChanged="ReloadRoutingDataAsync" />
         </MudTabPanel>
@@ -125,12 +127,12 @@
         {
             <MudTabPanel Text="Coverage">
                 <OrganizationSupportCoveragePanel @key="selectedOrganizationId" BusyChanged="OnEditingChanged" SelectedOrganizationId="@selectedOrganizationId"
-                                                  Rows="coverageRows" Organizations="organizations" SupportGroups="coverageGroups"
+                                                  Rows="coverageRows" Organizations="organizations" SupportGroups="supportGroups"
                                                   OrganizationSearchUrl="@OrganizationSearchUrl" OnChanged="ReloadRoutingDataAsync" />
             </MudTabPanel>
             <MudTabPanel Text="Notification rules">
                 <SupportNotificationSubscriptionsPanel @key="selectedOrganizationId" BusyChanged="OnEditingChanged" SelectedOrganizationId="@selectedOrganizationId"
-                                                       Rows="subscriptionRows" SupportGroups="coverageGroups" EligibleGroups="EligibleRuleGroups"
+                                                       Rows="subscriptionRows" SupportGroups="supportGroups" EligibleGroups="EligibleRuleGroups"
                                                        AssignmentOnly="true" Loading="loading" ReconcileAsync="ReconcileRuleAsync" />
             </MudTabPanel>
         }
@@ -250,14 +252,14 @@
     private readonly List<OrganizationDto> organizations = new();
     private readonly List<UserDto> users = new();
     private List<SupportGroupDto> supportGroups = new();
-    private List<SupportGroupDto> coverageGroups = new();
     private List<OrganizationSupportCoverageDto> coverageRows = new();
     private List<SupportNotificationSubscriptionDto> subscriptionRows = new();
     private SupportNotificationRecipientPreviewDto? preview;
     private SupportNotificationBootstrapResultDto? lastBootstrapResult;
     private string? selectedOrganizationId;
-    private string? routingOrganizationId;
+    private string? loadedGroupOwnerId;
     private string? appliedQueryOrganizationId;
+    private bool instanceUsersLoaded;
     private SupportNotificationEventType selectedEventType = SupportNotificationEventType.TicketCreatedUnassigned;
     private string? previewGroupId;
     private TicketType previewTicketType = TicketType.Incident;
@@ -286,8 +288,13 @@
     private int ActiveCoverageCount => coverageRows.Count(x => x.IsEnabled);
     private int ActiveSubscriptionCount => subscriptionRows.Count(x => x.IsEffective ?? x.IsEnabled);
 
+    private string? GroupOwnerId => selectedOrganizationId == loadedGroupOwnerId ? loadedGroupOwnerId : null;
+    private IEnumerable<SupportGroupDto> OwnedGroups => GroupOwnerId is { } owner
+        ? supportGroups.Where(group => group.OwningOrganizationId == owner)
+        : [];
+
     private List<SupportGroupDto> EligibleRuleGroups =>
-        (access?.IsHelpdeskAdmin == true ? supportGroups : coverageGroups).Where(group =>
+        supportGroups.Where(group =>
             group.OwningOrganizationId == selectedOrganizationId ||
             (group.OwningOrganizationId == SelectedOrganization?.ItSupportOrganizationId &&
                 coverageRows.Any(route => route.SupportGroupId == group.Id && route.IsEnabled &&
@@ -316,113 +323,40 @@
         }
     }
 
-    private string? DefaultOwningOrganizationId
-    {
-        get
-        {
-            if (access?.IsHelpdeskAdmin != true) return selectedOrganizationId;
-            if (SelectedOrganization is null)
-            {
-                return selectedOrganizationId;
-            }
-
-            return string.IsNullOrWhiteSpace(SelectedOrganization.ItSupportOrganizationId)
-                ? SelectedOrganization.Id
-                : SelectedOrganization.ItSupportOrganizationId;
-        }
-    }
-
     protected override async Task OnInitializedAsync()
     {
         var user = (await AuthenticationState.GetAuthenticationStateAsync()).User;
         access = CurrentUserAccessProfile.FromClaims(user);
         actorId = user.FindFirstValue(ClaimTypes.NameIdentifier) ?? user.FindFirstValue("sub");
-        await LoadBaseDataAsync();
-        await ApplyQueryOrganizationAsync();
-        await ReloadRoutingDataAsync();
     }
 
-    protected override async Task OnParametersSetAsync()
+    protected override Task OnParametersSetAsync()
     {
-        if (!editing && !string.Equals(appliedQueryOrganizationId, QueryOrganizationId, StringComparison.Ordinal))
-        {
-            appliedQueryOrganizationId = QueryOrganizationId;
-            if (organizations.Count > 0)
-            {
-                await ApplyQueryOrganizationAsync();
-                await ReloadRoutingDataAsync();
-            }
-        }
-    }
-
-    private async Task RefreshAsync()
-    {
-        await LoadBaseDataAsync();
-        await ReloadRoutingDataAsync();
-    }
-
-    private async Task LoadBaseDataAsync()
-    {
-        loading = true;
-        loadError = null;
-        try
-        {
-            var result = await HelpdeskApi.GetFromJsonAsync<CreationLookupResult<OrganizationDto>>(SearchOrganizations("limit", "1"));
-            organizations.Clear();
-            organizations.AddRange(result?.Items ?? []);
-            if (access?.IsHelpdeskAdmin == true)
-            {
-                var usersTask = HelpdeskApi.GetFromJsonAsync<List<UserDto>>("api/v1/users");
-                var groupsTask = SupportClient.GetGroupsAsync();
-                await Task.WhenAll(usersTask, groupsTask);
-                users.Clear();
-                users.AddRange(usersTask.Result ?? []);
-                supportGroups = groupsTask.Result.ToList();
-            }
-
-            if (string.IsNullOrWhiteSpace(selectedOrganizationId))
-            {
-                selectedOrganizationId = organizations
-                    .OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
-                    .FirstOrDefault()?.Id;
-            }
-        }
-        catch (Exception ex)
-        {
-            loadError = ex.Message;
-            Snackbar.Add($"Support routing data could not be loaded: {ex.Message}", Severity.Error);
-        }
-        finally
-        {
-            loading = false;
-        }
-    }
-
-    private async Task ApplyQueryOrganizationAsync()
-    {
+        if (access is null || editing || (routingVersion != 0 && appliedQueryOrganizationId == QueryOrganizationId))
+            return Task.CompletedTask;
         appliedQueryOrganizationId = QueryOrganizationId;
-        if (!string.IsNullOrWhiteSpace(QueryOrganizationId))
-        {
-            var queryId = QueryOrganizationId;
-            var current = await HelpdeskApi.GetFromJsonAsync<CreationLookupResult<OrganizationDto>>(SearchOrganizations("id", queryId));
-            if (queryId != QueryOrganizationId) return;
-            if (current?.Items.FirstOrDefault(row => row.Id == queryId) is { } item)
-            {
-                selectedOrganizationId = item.Id;
-                return;
-            }
-        }
-
-        selectedOrganizationId ??= organizations
-            .OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
-            .FirstOrDefault()?.Id;
+        return ReloadRoutingDataAsync(QueryOrganizationId, selectDefault: QueryOrganizationId is null);
     }
 
-    private async Task OnOrganizationChangedAsync(string value)
+    private Task RefreshAsync()
     {
-        if (editing || value == selectedOrganizationId) return;
-        selectedOrganizationId = value;
-        await ReloadRoutingDataAsync();
+        instanceUsersLoaded = false;
+        return ReloadRoutingDataAsync(selectedOrganizationId ?? QueryOrganizationId,
+            selectDefault: selectedOrganizationId is null && QueryOrganizationId is null);
+    }
+
+    private async Task<OrganizationDto?> FindOrganizationAsync(string? organizationId, bool selectDefault)
+    {
+        if (!selectDefault && string.IsNullOrWhiteSpace(organizationId)) return null;
+        var url = selectDefault ? SearchOrganizations("limit", "1") : SearchOrganizations("id", organizationId!);
+        var result = await HelpdeskApi.GetFromJsonAsync<CreationLookupResult<OrganizationDto>>(url);
+        return result?.Items.FirstOrDefault(item => selectDefault || item.Id == organizationId);
+    }
+
+    private void OnOrganizationChanged(string? value)
+    {
+        if (editing || string.IsNullOrWhiteSpace(value) || value == selectedOrganizationId) return;
+        Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("organizationId", value));
     }
 
     private async Task OnEventChangedAsync(SupportNotificationEventType value)
@@ -443,64 +377,77 @@
         await LoadPreviewAsync();
     }
 
-    private Task ReloadRoutingDataAsync() => ReloadRoutingDataAsync(refreshRules: true);
+    private Task ReloadRoutingDataAsync() => ReloadRoutingDataAsync(selectedOrganizationId, refreshDirectory: false);
 
-    private async Task ReloadRoutingDataAsync(bool refreshRules)
+    private bool IsCurrentLoad(int version) => !disposed && version == routingVersion;
+
+    private async Task ReloadRoutingDataAsync(string? organizationId, bool selectDefault = false,
+        bool refreshRules = true, bool refreshDirectory = true)
     {
         var version = ++routingVersion;
-        var organizationId = selectedOrganizationId;
-        if (routingOrganizationId != organizationId)
+        var instanceAdmin = access?.IsHelpdeskAdmin == true;
+        if (selectedOrganizationId != organizationId)
         {
-            routingOrganizationId = organizationId;
+            selectedOrganizationId = organizationId;
+            loadedGroupOwnerId = null;
             coverageRows = [];
             subscriptionRows = [];
             ruleRefreshError = null;
             preview = null;
             previewGroupId = null;
-            if (access?.IsHelpdeskAdmin != true)
+            previewVersion++;
+            previewLoading = false;
+            if (!instanceAdmin)
             {
                 supportGroups = [];
-                coverageGroups = [];
+                organizations.Clear();
                 users.Clear();
             }
         }
-        if (string.IsNullOrWhiteSpace(organizationId)) return;
         loading = true;
         loadError = null;
-        var ruleRefresh = refreshRules ? LoadRulesAsync(organizationId, version) : Task.FromResult(true);
+        Task ruleRefresh = Task.CompletedTask;
         try
         {
-            if (access?.IsHelpdeskAdmin != true)
+            // A completed editor reconciles its pinned scope through the browser-session client.
+            var organization = refreshDirectory
+                ? await FindOrganizationAsync(organizationId, selectDefault)
+                : SelectedOrganization;
+            if (!IsCurrentLoad(version)) return;
+            if (organization is null)
             {
-                await ReloadOwnedGroupsAsync(organizationId, version);
+                selectedOrganizationId = null;
+                loadedGroupOwnerId = null;
+                loadError = "Select an available organization to manage support routing.";
                 return;
             }
+            selectedOrganizationId = organizationId = organization.Id;
+            if (refreshRules) ruleRefresh = LoadRulesAsync(organizationId, version);
             var groupsTask = SupportClient.GetGroupsAsync();
             var coverageTask = SupportClient.GetCoverageAsync(organizationId);
             await Task.WhenAll(groupsTask, coverageTask);
-            if (disposed || version != routingVersion || organizationId != selectedOrganizationId) return;
-            supportGroups = groupsTask.Result.ToList();
-            coverageRows = coverageTask.Result.ToList();
-            StateHasChanged();
-            var references = await HelpDesk.NewWeb.Services.OrganizationReferences.LoadAsync(HelpdeskApi,
-                groupsTask.Result.Select(group => group.OwningOrganizationId).Concat(coverageTask.Result.Select(row => row.ProviderOrganizationId))
-                    .Concat(coverageTask.Result.Select(row => row.CustomerOrganizationId)).Append(organizationId));
-            var providerId = references.FirstOrDefault(row => row.Id == organizationId)?.ItSupportOrganizationId;
-            if (providerId is not null && !references.Any(row => row.Id == providerId))
-                references.AddRange(await HelpDesk.NewWeb.Services.OrganizationReferences.LoadAsync(HelpdeskApi, [providerId]));
-            if (disposed || version != routingVersion || organizationId != selectedOrganizationId) return;
-            organizations.Clear();
-            organizations.AddRange(references);
-            await LoadPreviewAsync();
+            if (!IsCurrentLoad(version)) return;
+            var groups = await groupsTask;
+            var coverage = await coverageTask;
+            supportGroups = groups.ToList();
+            coverageRows = coverage.ToList();
+            if (refreshDirectory) await LoadDirectoryAsync(organization, version, instanceAdmin);
+            if (!IsCurrentLoad(version)) return;
+            loadedGroupOwnerId = organizationId;
+            if (instanceAdmin) await LoadPreviewAsync();
         }
         catch (Exception ex)
         {
-            if (!disposed && version == routingVersion) loadError = $"Routing could not be loaded: {ex.Message}";
+            if (IsCurrentLoad(version))
+            {
+                loadedGroupOwnerId = null;
+                loadError = $"Routing could not be loaded: {ex.Message}";
+            }
         }
         finally
         {
             await ruleRefresh;
-            if (!disposed && version == routingVersion) loading = false;
+            if (IsCurrentLoad(version)) loading = false;
         }
     }
 
@@ -510,8 +457,9 @@
         subscriptionRows = subscriptionRows.Where(row => row.Id != change.Id).ToList();
         if (change.Saved is not null) subscriptionRows.Add(change.Saved);
         StateHasChanged();
-        var confirmed = await LoadRulesAsync(change.OrganizationId, routingVersion, change);
-        await ReloadRoutingDataAsync(refreshRules: false);
+        var version = routingVersion;
+        var confirmed = await LoadRulesAsync(change.OrganizationId, version, change);
+        if (IsCurrentLoad(version)) await ReloadRoutingDataAsync(change.OrganizationId, refreshRules: false, refreshDirectory: false);
         return confirmed;
     }
 
@@ -547,25 +495,36 @@
         }
     }
 
-    private async Task ReloadOwnedGroupsAsync(string organizationId, int version)
+    private async Task LoadDirectoryAsync(OrganizationDto organization, int version, bool instanceAdmin)
     {
-        var groupsTask = SupportClient.GetGroupsAsync();
-        var coverageTask = SupportClient.GetCoverageAsync(organizationId);
-        await Task.WhenAll(groupsTask, coverageTask);
         var references = await OrganizationReferences.LoadAsync(HelpdeskApi,
-            groupsTask.Result.Select(group => group.OwningOrganizationId).Concat(coverageTask.Result.Select(route => route.ProviderOrganizationId))
-                .Append(organizationId), OrganizationSearchUrl);
-        if (references.All(item => item.Id != organizationId)) return;
+            supportGroups.Select(group => group.OwningOrganizationId)
+                .Concat(coverageRows.SelectMany(route => new[] { route.ProviderOrganizationId, route.CustomerOrganizationId }))
+                .Append(organization.ItSupportOrganizationId).Where(id => id != organization.Id), OrganizationSearchUrl);
+        if (!IsCurrentLoad(version)) return;
+        organizations.Clear();
+        organizations.Add(organization);
+        organizations.AddRange(references);
+        await LoadUsersAsync(organization.Id, version, instanceAdmin);
+    }
+
+    private async Task LoadUsersAsync(string organizationId, int version, bool instanceAdmin)
+    {
+        if (instanceAdmin)
+        {
+            if (instanceUsersLoaded) return;
+            var loadedUsers = await HelpdeskApi.GetFromJsonAsync<List<UserDto>>("api/v1/users");
+            if (!IsCurrentLoad(version)) return;
+            users.Clear();
+            users.AddRange(loadedUsers ?? []);
+            instanceUsersLoaded = true;
+            return;
+        }
         IReadOnlyList<TenantMember> members = [];
         if (access?.HasPermission(HelpdeskPermissions.TenantUsersManage, organizationId) == true ||
             access?.HasPermission(HelpdeskPermissions.TenantRolesAssign, organizationId) == true)
             members = await HelpdeskApi.GetFromJsonAsync<TenantMember[]>($"api/v1/tenant-admin/organizations/{Uri.EscapeDataString(organizationId)}/users") ?? [];
-        if (disposed || version != routingVersion || organizationId != selectedOrganizationId) return;
-        organizations.Clear();
-        organizations.AddRange(references);
-        supportGroups = groupsTask.Result.Where(group => group.OwningOrganizationId == organizationId).ToList();
-        coverageGroups = groupsTask.Result.ToList();
-        coverageRows = coverageTask.Result.ToList();
+        if (!IsCurrentLoad(version)) return;
         users.Clear();
         users.AddRange(members.Where(member => member.UserId != actorId)
             .Select(member => new UserDto(member.UserId, member.Name, member.Email, "", false, organizationId)));

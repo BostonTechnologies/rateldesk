@@ -9,12 +9,7 @@
         <HelpdeskNavLink Href="self-service" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Storefront" Title="Self Service">Self Service</HelpdeskNavLink>
     </AuthorizeView>
 
-    <AuthorizeView Roles="Incident.User,Incident.Read,Incident.Write,Incident.Manager,Request.User,Request.Read,Request.Write,Request.Execute,Request.Manager,Change.User,Change.Read,Change.Write,Change.Manager,DataManagement.Admin,HelpdeskAdmin">
-        @*
-        <HelpdeskNavLink Href="/technician/dashboard" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Dashboard" Title="Technician Dashboard">Technician Dashboard</HelpdeskNavLink>
-        *@
-        
-        <AuthorizeView Roles="Incident.User,Incident.Read,Incident.Write,Incident.Manager,Request.User,Request.Read,Request.Write,Request.Execute,Request.Manager,Change.User,Change.Read,Change.Write,Change.Manager,HelpdeskAdmin" Context="workspaceAuth">
+    <AuthorizeView Roles="Incident.User,Incident.Read,Incident.Write,Incident.Manager,Request.User,Request.Read,Request.Write,Request.Execute,Request.Manager,Change.User,Change.Read,Change.Write,Change.Manager,HelpdeskAdmin" Context="workspaceAuth">
         <HelpdeskNavGroup Title="Workspace" RoutePrefixes="@WorkspaceRoutes" Icon="@Icons.Material.Filled.Workspaces">
             <AuthorizeView Roles="Incident.User,Incident.Read,Incident.Write,Incident.Manager,HelpdeskAdmin" Context="incidentAuth">
                 <HelpdeskNavLink Href="incidents" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.ListAlt" Title="Incidents">Incidents</HelpdeskNavLink>
@@ -30,18 +25,6 @@
             </AuthorizeView>
         </HelpdeskNavGroup>
 
-        </AuthorizeView>
-
-        <AuthorizeView Roles="DataManagement.Admin,HelpdeskAdmin" Context="resourcesGate">
-        <HelpdeskNavGroup Title="Resources" RoutePrefixes="@ResourcesRoutes" Icon="@Icons.Material.Filled.Source">
-             <AuthorizeView Roles="HelpdeskAdmin" Context="assetAuth">
-                <HelpdeskNavLink Href="assets" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Inventory" Title="Assets">Assets</HelpdeskNavLink>
-             </AuthorizeView>
-             <AuthorizeView Roles="HelpdeskAdmin,DataManagement.Admin" Context="dataManagementAuth">
-                <HelpdeskNavLink Href="/admin/resources/data-management" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.DataObject" Title="Data Management">Data Management</HelpdeskNavLink>
-             </AuthorizeView>
-        </HelpdeskNavGroup>
-        </AuthorizeView>
     </AuthorizeView>
 
     <AuthorizeView>
@@ -71,8 +54,6 @@
                     <HelpdeskNavGroup Title="Administration" Icon="@Icons.Material.Filled.AdminPanelSettings" RoutePrefixes="@AdministrationRoutes">
                         <HelpdeskNavLink Href="/admin/users" Aliases="@AccountAdministrationRoutes" Icon="@Icons.Material.Filled.AccountTree" Title="People &amp; Organizations">People &amp; Organizations</HelpdeskNavLink>
 
-                        <HelpdeskNavLink Href="/admin/roles" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Security" Title="Roles &amp; Permissions">Roles &amp; Permissions</HelpdeskNavLink>
-
                         <HelpdeskNavLink Href="/admin/email-settings" Aliases="@EmailRoutes" Icon="@Icons.Material.Filled.Email" Title="Email">Email</HelpdeskNavLink>
 
                         <HelpdeskNavLink Href="/admin/integration" Match="NavLinkMatch.Prefix" Aliases="@IntegrationAliases" Icon="@Icons.Material.Filled.Key" Title="Integrations">Integrations</HelpdeskNavLink>
@@ -81,6 +62,7 @@
 
                         <HelpdeskNavLink Href="/admin/categories" Match="NavLinkMatch.Prefix" Aliases="@CategoryAliases" Icon="@Icons.Material.Filled.Category" Title="Ticket Categories">Ticket Categories</HelpdeskNavLink>
                         <HelpdeskNavLink Href="/admin/branding" Match="NavLinkMatch.Prefix" Aliases="@BrandingAliases" Icon="@Icons.Material.Filled.Palette" Title="Branding &amp; Identity">Branding &amp; Identity</HelpdeskNavLink>
+                        <HelpdeskNavLink Href="assets" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Inventory" Title="Assets">Assets</HelpdeskNavLink>
                     </HelpdeskNavGroup>
                 </AuthorizeView>
                 <button class="mud-nav-link helpdesk-nav-logout" type="submit" form="rateldesk-logout" data-testid="nav-logout">
@@ -100,15 +82,14 @@
     private static readonly string[] WorkspaceRoutes = ["incidents", "requests", "tasks", "changes"];
     private static readonly string[] OperationsRoutes = ["ops", "notifications", "ai/chat", "ai/ops", "ai/prompts"];
     private static readonly string[] AiRoutes = ["ai/chat", "ai/ops", "ai/prompts"];
-    private static readonly string[] ResourcesRoutes = ["assets", "admin/resources/data-management"];
     private static readonly string[] OrganizationAliases = ["tenant-administration", "tenant-settings"];
-    private static readonly string[] AccountAdministrationRoutes = ["admin/users", "admin/customers", "admin/organizations", "admin/support-routing", "admin/tenant-sla-settings", .. OrganizationAliases];
+    private static readonly string[] AccountAdministrationRoutes = ["admin/users", "admin/customers", "admin/organizations", "admin/support-routing", "admin/tenant-sla-settings", "admin/roles", .. OrganizationAliases];
     private static readonly string[] EmailRoutes = ["admin/email-settings", "admin/pending-emails", "admin/email-rules", "admin/templates", "admin/layouts"];
     private static readonly string[] IntegrationAliases = ["admin/operator-policies", "settings/connectivity", "admin/orchestration/orchestration", "admin/integrations", "admin/automation/integration", "account/integration-credentials"];
     private static readonly string[] IntegrationRoutes = ["admin/automation/integration", .. IntegrationAliases];
     private static readonly string[] CategoryAliases = ["admin/categories0"];
     private static readonly string[] BrandingAliases = ["admin/tenants/*/branding"];
     private static readonly string[] AccountAliases = ["account/authenticator", "account/change-password"];
-    private static readonly string[] AutomationRoutes = ["admin/automation", "admin/requests/services", "admin/ai-assistant-webhooks"];
-    private static readonly string[] AdministrationRoutes = ["admin/integration", "admin/operator-policies", .. IntegrationAliases, .. AccountAdministrationRoutes, .. EmailRoutes, .. AutomationRoutes, .. CategoryAliases, .. BrandingAliases, "admin/roles", "admin/categories", "admin/branding"];
+    private static readonly string[] AutomationRoutes = ["admin/automation", "admin/requests/services", "admin/ai-assistant-webhooks", "admin/resources/data-management"];
+    private static readonly string[] AdministrationRoutes = ["admin/integration", "admin/operator-policies", .. IntegrationAliases, .. AccountAdministrationRoutes, .. EmailRoutes, .. AutomationRoutes, .. CategoryAliases, .. BrandingAliases, "admin/categories", "admin/branding", "assets"];
 }

@@ -1,4 +1,17 @@
+extern alias NewWeb;
+
+using System.Reflection;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Components;
 using Xunit;
+using Roles = NewWeb::HelpDesk.NewWeb.Components.Pages.Admin.Role.RoleManagement;
+using Datasets = NewWeb::HelpDesk.NewWeb.Components.Pages.Admin.Resources.DataManagement;
+using Rules = NewWeb::HelpDesk.NewWeb.Components.Pages.Admin.Automation.AutomationRuleManagement;
+using Services = NewWeb::HelpDesk.NewWeb.Components.Pages.Admin.Requests.ServiceExplorer;
+using Webhooks = NewWeb::HelpDesk.NewWeb.Components.Pages.Admin.AiAssistantWebhooks;
+using Assets = NewWeb::HelpDesk.NewWeb.Components.Pages.Assets.AssetList;
+using AssetDetail = NewWeb::HelpDesk.NewWeb.Components.Pages.Assets.AssetDetail;
+using Workspace = NewWeb::HelpDesk.NewWeb.Components.Layout.WorkspaceLayout;
 
 namespace Helpdesk.Tests.NewWeb;
 
@@ -34,23 +47,19 @@ public class PageAuthorizationConventionsTests
             $"Routable pages must declare auth explicitly. Missing: {string.Join(", ", undecoratedPages)}");
     }
 
-    [Fact]
-    public void DataManagementPage_AllowsHelpdeskAdminAndDataManagementAdmin()
+    [Theory]
+    [InlineData(typeof(Roles), "/admin/roles", "Tenant.Roles.Assign,HelpdeskAdmin", true)]
+    [InlineData(typeof(Datasets), "/admin/resources/data-management", "HelpdeskAdmin,DataManagement.Admin", true)]
+    [InlineData(typeof(Rules), "/admin/automation", "HelpdeskAdmin", true)]
+    [InlineData(typeof(Services), "/admin/requests/services/{ServiceId}", "HelpdeskAdmin", true)]
+    [InlineData(typeof(Webhooks), "/admin/ai-assistant-webhooks", "HelpdeskAdmin", true)]
+    [InlineData(typeof(Assets), "/assets", "HelpdeskAdmin", false)]
+    [InlineData(typeof(AssetDetail), "/assets/{Id}", "HelpdeskAdmin", false)]
+    public void Administration_routes_retain_page_level_authorization(Type page, string route, string roles, bool inWorkspace)
     {
-        var pagePath = Path.Combine(TestEnvironment.RepositoryRoot, "src", "HelpDesk.NewWeb", "Components", "Pages", "Admin", "Resources", "DataManagement.razor");
-        var contents = File.ReadAllText(pagePath);
-
-        Assert.Contains("@attribute [Authorize(Roles = \"HelpdeskAdmin,DataManagement.Admin\")]", contents, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void NavMenu_ShowsDataManagementForDataManagementAdmin()
-    {
-        var navPath = Path.Combine(TestEnvironment.RepositoryRoot, "src", "HelpDesk.NewWeb", "Components", "Layout", "NavMenu.razor");
-        var contents = File.ReadAllText(navPath);
-
-        Assert.Contains("Roles=\"HelpdeskAdmin,DataManagement.Admin\"", contents, StringComparison.Ordinal);
-        Assert.Contains("Href=\"/admin/resources/data-management\"", contents, StringComparison.Ordinal);
+        Assert.Contains(page.GetCustomAttributes<RouteAttribute>(), attribute => attribute.Template == route);
+        Assert.Equal(roles, Assert.Single(page.GetCustomAttributes<AuthorizeAttribute>()).Roles);
+        Assert.Equal(inWorkspace, page.GetCustomAttribute<LayoutAttribute>()?.LayoutType == typeof(Workspace));
     }
 
     [Fact]
@@ -81,13 +90,12 @@ public class PageAuthorizationConventionsTests
         Assert.Contains("ApplyOrganizationParameterAsync", page, StringComparison.Ordinal);
         var shell = File.ReadAllText(Path.Combine(repoRoot, "src", "HelpDesk.NewWeb", "Components", "Layout", "WorkspaceLayout.razor"));
         Assert.Contains("\"admin/organizations\", \"Tenant.Roles.Assign,Tenant.Settings.Manage,HelpdeskAdmin\"", shell, StringComparison.Ordinal);
-        Assert.Contains("\"/admin/users\" : \"/admin/organizations\"", navigation, StringComparison.Ordinal);
         var settingsPage = File.ReadAllText(Path.Combine(repoRoot, "src", "HelpDesk.NewWeb", "Components", "Pages", "Admin", "User", "TenantSettings.razor"));
         Assert.Contains("api/v1/tenant-admin/organizations/search?permission=Tenant.Settings.Manage", settingsPage, StringComparison.Ordinal);
         Assert.Contains("profile.HasPermission(HelpdeskPermissions.TenantSettingsManage, organization.Id)", settingsPage, StringComparison.Ordinal);
         Assert.Contains("OnParametersSetAsync", settingsPage, StringComparison.Ordinal);
         Assert.Contains("ApplyOrganizationParameterAsync", settingsPage, StringComparison.Ordinal);
-        Assert.Contains("Href=\"/admin/roles\"", navigation, StringComparison.Ordinal);
+        Assert.DoesNotContain("Href=\"/admin/roles\"", navigation, StringComparison.Ordinal);
         Assert.DoesNotContain("Href=\"/tenant-administration\"", navigation, StringComparison.Ordinal);
         Assert.DoesNotContain("Href=\"/tenant-settings\"", navigation, StringComparison.Ordinal);
 

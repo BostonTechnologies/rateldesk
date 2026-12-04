@@ -3,6 +3,7 @@
 These documents retain dated plans, source pins and evidence. Current operator
 guidance is linked from the [documentation index](../README.md).
 
+- [#524–#526 Administration workspaces and browser evidence](524-526-administration-workspaces.md)
 - [#511 support group ticket queues acceptance](511-support-group-queues.md)
 - [#519 support group assignment email acceptance](519-support-group-notifications.md)
 - [#464 Daybreak remediation and verification map](daybreak-remediation-20261123.md)

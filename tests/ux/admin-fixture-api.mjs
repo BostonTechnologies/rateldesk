@@ -7,7 +7,12 @@ import { handleDirectoryRequest, resetDirectories } from './admin-directories-fi
 import { handleTeamDirectory, resetTeamDirectory } from './team-directory-fixture.mjs';
 const organizations = [{ id: 'org-1', name: 'Atlas Tenant', itSupportOrganizationId: 'provider' }, { id: 'org-2', name: 'Birch Tenant', itSupportOrganizationId: 'provider' }, { id: 'provider', name: 'Support Provider' }];
 const users = [{ id: 'user-1', name: 'Synthetic Operator', email: 'operator@example.test', organizationId: 'org-1' }];
+const fixtureGrants = {
+ admin: ['HelpdeskAdmin'], delegate: ['Tenant.Roles.Assign', 'DataManagement.Admin'], reader: ['Incident.Read'],
+ data: ['DataManagement.Admin'], roles: ['Tenant.Roles.Assign'], settings: ['Tenant.Settings.Manage']
+};
 let roles, datasets, calendars, subscriptions, settings, graph, coverage, saves, reads, fault, createResults, credentials, graphTests, importStatuses, graphRows, attempts, creationOrganizations;
+let supportGroups, groupMembers, releaseGroupRead;
 const clone = value => JSON.parse(JSON.stringify(value));
 function reset() {
  resetTableReview();
@@ -20,6 +25,15 @@ function reset() {
  settings = Object.fromEntries(organizations.map(x => [x.id, { tenantId: x.id, useBusinessHours: x.id !== 'org-2', calendarId: null }]));
  graph = Object.fromEntries(organizations.map(x => [x.id, { organizationId: x.id, tenantId: '', clientId: '', clientSecret: null, hasStoredSecret: false, enableUsers: false, enableDevices: false, enableGroups: false, enableSharePointSites: false, backgroundSyncEnabled: false, backgroundSyncCronExpression: '0 */6 * * *', hangfireEnabled: false, lastSyncStatus: 'Not run yet' }]));
  coverage = organizations.map(x => ({ id: `coverage-${x.id}`, customerOrganizationId: x.id, providerOrganizationId: 'provider', supportGroupId: 'group-1', role: 0, isEnabled: true }));
+ supportGroups = [
+  { id: 'group-1', name: 'Primary support', owningOrganizationId: 'provider', description: 'Synthetic support group', isEnabled: true, assignmentNotificationsActive: true },
+  { id: 'atlas-group', name: 'Shared desk', owningOrganizationId: 'org-1', description: 'Atlas on-call', isEnabled: true },
+  { id: 'birch-group', name: 'Shared desk', owningOrganizationId: 'org-2', description: 'Birch on-call', isEnabled: true },
+  { id: 'atlas-disabled', name: 'Retired Atlas desk', owningOrganizationId: 'org-1', isEnabled: false }
+ ];
+ groupMembers = new Map();
+ releaseGroupRead?.();
+ releaseGroupRead = undefined;
  subscriptions = [{ id: 'report-1', tenantId: 'org-1', frequency: 1, weeklyDay: 1, sendTimeLocal: '08:00:00', timeZoneId: 'Africa/Johannesburg', lookbackDays: 7, isActive: true, includeCsvAttachment: true, targets: [{ type: 0, value: 'operator@example.test' }] }];
 }
 reset();
@@ -30,7 +44,12 @@ http.createServer(async (req, res) => {
  if (await handleAutomationTrace(req, url, reply, body)) return;
  if (path === '/fixture/health') return reply({ ok: true });
  if (path === '/fixture/reset') { reset(); return reply({ ok: true }); }
- if (path === '/fixture/state') return reply({ saves, reads, roles, datasets, settings, subscriptions, graph, graphTests, importStatuses, attempts, credentials: Object.fromEntries(credentials) });
+ if (path === '/fixture/state') return reply({ saves, reads, roles, datasets, settings, subscriptions, graph, graphTests, importStatuses, attempts, groupReadHeld: Boolean(releaseGroupRead), credentials: Object.fromEntries(credentials) });
+ if (path === '/fixture/release-group-read') { releaseGroupRead?.(); releaseGroupRead = undefined; return reply({ ok: true }); }
+ if (path === '/fixture/many-groups') {
+  supportGroups.push(...Array.from({ length: 28 }, (_, i) => ({ id: `atlas-bulk-${i}`, name: `Atlas queue ${String(i + 1).padStart(2, '0')}`, owningOrganizationId: 'org-1', isEnabled: true })));
+  return reply({ ok: true });
+ }
  if (path === '/fixture/fault') { fault = url.searchParams.get('mode') ?? ''; if(fault==='no-datasets')datasets=[]; if(fault==='many-organizations')creationOrganizations.push(...Array.from({length:40},(_,i)=>({id:`many-org-${i}`,name:`Synthetic organization ${String(i).padStart(2,'0')}`}))); if(fault==='built-in-zero'||fault==='unknown-graph-count'){datasets.push(...[1,2,3,4].map(type=>({...clone(datasets[0]),id:`graph-${type}`,name:`Graph source ${type}`,sourceType:type})));Object.assign(graph['org-1'],{enableUsers:true,enableDevices:true,enableGroups:true,enableSharePointSites:true});} if(fault==='graph-existing'){graph['org-1']={...graph['org-1'],tenantId:'existing-tenant',clientId:'existing-client',hasStoredSecret:true,credentialRevision:'stored-revision',enableUsers:true,backgroundSyncEnabled:true,backgroundSyncCronExpression:'0 2 * * *'};} if (fault === 'no-custom') roles = roles.filter(x => x.isBuiltIn); if (fault === 'many-roles') roles.push(...Array.from({ length: 60 }, (_, i) => ({ ...roles.find(x => !x.isBuiltIn), id: `many-${i}`, key: `many-${i}`, name: `Custom role ${String(i).padStart(2, '0')}`, assignmentCount: 0 }))); return reply({ ok: true }); }
  if (path === '/fixture/table-review') {
   roles.forEach(role => role.assignmentCount = 237);
@@ -42,16 +61,17 @@ http.createServer(async (req, res) => {
  if (await handleTeamDirectory(req, res, url)) return;
  if (await handleDirectoryRequest(req, res, url)) return;
  if (path.endsWith('/system/token')) {
-  const mode = req.headers['x-system-secret'];
-  const permissions = mode === 'admin-fixture-reader' ? ['Incident.Read'] : mode === 'admin-fixture-delegate' ? ['Tenant.Roles.Assign', 'DataManagement.Admin'] : ['HelpdeskAdmin'];
+  const mode = req.headers['x-system-secret']?.replace(/^admin-fixture-/, '');
+  const permissions = fixtureGrants[mode] ?? [];
   const encode = x => Buffer.from(JSON.stringify(x)).toString('base64url');
   return reply({ token: `${encode({ alg: 'none' })}.${encode({ sub: 'synthetic-admin', auth_mode: 'development', preferred_username: 'Synthetic Administrator', email: 'admin@example.test', organization_id: 'org-1', roles: permissions, allowed_organization_id: 'org-1', managed_organization_id: 'org-1', exp: Math.floor(Date.now() / 1000) + 3600 })}.fixture` });
  }
  const token = req.headers.authorization?.split(' ')[1];
  const permissions = token ? JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()).roles : [];
  const admin = permissions.includes('HelpdeskAdmin');
- const directory = fault === 'lookup-directory' ? [...organizations, ...Array.from({ length: 128 }, (_, i) => ({
-  id: `lookup-${i}`, name: `Synthetic organization ${String(i).padStart(3, '0')}` }))] : organizations;
+ const routingOrganizations = [...organizations, { id: 'org-empty', name: 'Cedar Tenant', itSupportOrganizationId: 'provider' }];
+ const directory = fault === 'lookup-directory' ? [...routingOrganizations, ...Array.from({ length: 128 }, (_, i) => ({
+  id: `lookup-${i}`, name: `Synthetic organization ${String(i).padStart(3, '0')}` }))] : routingOrganizations;
  const scopedOrganizations = admin ? directory : directory.slice(0, 1);
  if (path === '/api/v1/auth/me') return reply({ isAuthenticated: true, name: 'Synthetic Administrator', email: 'admin@example.test', customerId: null, userId: 'synthetic-admin', primaryOrganizationId: 'org-1', primaryOrganizationName: 'Atlas Tenant', isHelpdeskAdmin: admin, roleBundles: permissions, permissions, allowedOrganizationIds: ['org-1'], managedOrganizationIds: admin ? [] : ['org-1'] });
  if (path === '/api/v1/branding') return reply({ applicationName: 'RatelDesk', faviconUrl: '/favicon.ico' });
@@ -81,6 +101,31 @@ http.createServer(async (req, res) => {
   if (fault === 'slow-save') { fault = ''; await new Promise(resolve => setTimeout(resolve, 700)); }
   if(path==='/api/v1/resources/datasets'&&fault==='create-validation'){fault='';return reply({title:'Correct the dataset fields.',errors:{Name:['A dataset with this name already exists.']}},400);}
   saves.push({ path, method: req.method, payload: path.endsWith('/graph-settings/import') ? {...payload,connection: {...payload.connection,clientSecret:undefined}} : safePayload });
+  const supportGroup = path.match(/^\/api\/v1\/support\/groups(?:\/([^/]+))?(?:\/members)?$/);
+  if (supportGroup) {
+   const id = supportGroup[1];
+   if (path.endsWith('/members')) {
+    const members = groupMembers.get(id) ?? [];
+    const member = { ...payload, id: 'synthetic-member', supportGroupId: id };
+    groupMembers.set(id, [...members, member]);
+    return reply(member);
+   }
+   if (req.method === 'POST') {
+    const group = { ...payload, id: 'created-group' };
+    supportGroups.push(group);
+    return reply(group, 201);
+   }
+   const group = supportGroups.find(item => item.id === id);
+   if (!group) return reply({}, 404);
+   if (req.method === 'DELETE') {
+    supportGroups = supportGroups.filter(item => item.id !== id);
+    return reply({});
+   }
+   const { notifyMembersOnAssignment, ...changes } = payload;
+   Object.assign(group, changes);
+   if (typeof notifyMembersOnAssignment === 'boolean') group.notifyMembersOnAssignment = notifyMembersOnAssignment;
+   return reply(group);
+  }
   if (path.startsWith('/api/v1/admin/role-definitions')) {
    if (req.method === 'POST') { const role = { ...payload, id: 'new-role', key: 'new-role', isBuiltIn: false, isProtected: false, scope: 1, assignmentCount: 0 }; roles.push(role); return reply(role); }
    roles = req.method === 'DELETE' ? roles.filter(x => !path.endsWith(x.id)) : roles.map(x => path.endsWith(x.id) ? { ...x, ...payload } : x); return reply({});
@@ -179,7 +224,19 @@ http.createServer(async (req, res) => {
  }
  if (path.endsWith('/credentials')) {if(fault==='credentials-read-failure')return reply({message:'Synthetic key metadata read failed'},503);return reply(credentials.get(path.split('/')[5])??[]);}
  if (/\/datasets\/[^/]+$/.test(path)) return reply(datasets.find(x => path.endsWith(x.id)));
- if (path === '/api/v1/support/groups') return reply([{ id: 'group-1', name: 'Primary support', owningOrganizationId: 'provider', description: 'Synthetic support group', isEnabled: true }]);
+ if (path === '/api/v1/support/groups') {
+  if (!admin && !permissions.includes('Tenant.Settings.Manage')) return reply({}, 403);
+  const groups = admin ? supportGroups : supportGroups.filter(group => group.owningOrganizationId === 'org-1');
+  if (fault === 'hold-groups') {
+   fault = '';
+   await new Promise(resolve => { releaseGroupRead = resolve; });
+   return reply({ message: 'Late synthetic group failure' }, 400);
+  }
+  if (fault === 'groups-unavailable') { fault = ''; return reply({ message: 'Synthetic group read failed' }, 400); }
+  return reply(groups);
+ }
+ const members = path.match(/^\/api\/v1\/support\/groups\/([^/]+)\/members$/);
+ if (members) return reply(groupMembers.get(members[1]) ?? []);
  if (path === '/api/v1/support/coverage') return reply(coverage.filter(x => x.customerOrganizationId === url.searchParams.get('customerOrganizationId')));
  if (path === '/api/v1/support/notification-subscriptions') return reply([{ id: 'rule-1', customerOrganizationId: url.searchParams.get('customerOrganizationId'), eventType: 0, recipientType: 0, recipientId: 'group-1', channel: 0, isEnabled: true }]);
  if (path.endsWith('/recipient-preview')) {

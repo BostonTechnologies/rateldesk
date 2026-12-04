@@ -78,7 +78,7 @@ internal static class SupportRoutingBrowserApi
             // must authenticate from the browser's current cookie through a new Web request.
             browser |= request.Method != HttpMethod.Get || context.HttpContext is null ||
                 context.HttpContext.Request.Path.StartsWithSegments("/_blazor");
-            if (!browser) return await upstream.SendAsync(request, ct);
+            if (!browser) return await upstream.GetAsync(request.RequestUri, ct);
             var path = request.RequestUri!.AbsolutePath;
             if (!path.StartsWith(ApiPrefix, StringComparison.Ordinal)) throw new InvalidOperationException("Unsupported routing request.");
             var body = request.Content is null ? null : await request.Content.ReadAsStringAsync(ct);

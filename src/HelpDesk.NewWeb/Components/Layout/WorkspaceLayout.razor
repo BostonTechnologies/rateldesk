@@ -41,6 +41,7 @@
         new("Organizations", "admin/organizations", "Tenant.Roles.Assign,Tenant.Settings.Manage,HelpdeskAdmin", ["tenant-administration", "tenant-settings"]),
         new("Support Routing", "admin/support-routing", "HelpdeskAdmin,Tenant.Settings.Manage"),
         new("Service Levels", "admin/tenant-sla-settings", "HelpdeskAdmin"),
+        new("Roles & Permissions", "admin/roles", "Tenant.Roles.Assign,HelpdeskAdmin"),
     ]);
     private static readonly Workspace Email = new("Email",
     [
@@ -55,6 +56,7 @@
         new("Rules", "admin/automation", "HelpdeskAdmin"),
         new("Service Catalog", "admin/requests/services", "HelpdeskAdmin"),
         new("Webhooks", "admin/ai-assistant-webhooks", "HelpdeskAdmin"),
+        new("Data Management", "admin/resources/data-management", "HelpdeskAdmin,DataManagement.Admin"),
     ]);
 
     private static readonly Workspace[] Workspaces = [AiOps, People, Email, Automation];

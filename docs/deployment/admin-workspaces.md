@@ -2,6 +2,15 @@
 
 The administration pages keep organization or tenant context visible while you work. Changing tabs retains local drafts; changing context or leaving a page requires saving or explicitly discarding pending changes. Active saves and focused routing dialogs keep their context fixed until they finish.
 
+## Administration navigation
+
+| Sidebar entry | Workspace tabs in order |
+| --- | --- |
+| People & Organizations | Support Agents, Customer Contacts, Organizations, Support Routing, Service Levels, Roles & Permissions |
+| Automation | Rules, Service Catalog, Webhooks, Data Management |
+
+**Assets** opens `/assets` under **Administration**, after **Branding & Identity**. It requires instance administration. Delegated administrators see the entries and tabs allowed by their grants in a single Administration group.
+
 ## Customers, Organizations and Ticket Categories
 
 Open `/admin/customers`, `/admin/organizations` or `/admin/categories` as an
@@ -46,7 +55,7 @@ includes Service categories where it did before. The admin type filter is exact.
 
 ## Data Management
 
-Open `/admin/resources/data-management` with HelpdeskAdmin or the organization-scoped `DataManagement.Admin` permission. The searchable **Organization** control searches the permitted Data Management population. The page separates **Custom datasets** from **Built-in integrations**; their actions and credentials have different scopes.
+Open **Administration → Automation → Data Management** or go directly to `/admin/resources/data-management`. HelpdeskAdmin and organization-scoped `DataManagement.Admin` retain access. For a delegated user with this grant, the Automation sidebar entry opens Data Management directly. The searchable **Organization** control searches the permitted Data Management population. The page separates **Custom datasets** from **Built-in integrations**, which have distinct actions and credentials.
 
 ### Custom datasets
 
@@ -78,7 +87,7 @@ If the response is lost, use **View import results** or reopen the connection to
 
 Open `/admin/support-routing` as an administrator. The organization and provider/MSP remain visible above three tabs:
 
-- **Support groups** shows whether assignment email is active. Create a group with **Notify group members by email when a ticket is assigned to this group** on by default. Edit an existing group to opt it in. This setting is independent of **Enabled**, which controls whether the group can own tickets.
+- **Support groups** lists groups owned by the organization in the **Organization** picker. Search and **Show disabled groups** apply within that owner scope. Select the intended owner before choosing **Add Group**. For a provider-owned group, select the provider organization. The table shows whether assignment email is active. New groups have **Notify group members by email when a ticket is assigned to this group** on by default. **Enabled** controls whether the group can own tickets.
 - **Routing → Notification rules** shows the saved rule and its effective status for the selected organization. Same-organization groups need no coverage row. For a provider group, create enabled coverage for the customer's current IT support organization. An opted-in group gets a rule for each eligible route.
 - **Diagnostics** previews eligibility for the selected support group and ticket module. Inspect excluded members, template and sender configuration, then use **Recent group assignment email** to see what happened on a specific ticket. The same attempt history is available under **Operations → Notifications → Support group assignment email**.
 
@@ -86,9 +95,9 @@ The group switch controls its owner rule and inherited customer rules. Changing 
 
 The timeline records the group change, actor and supplied reason for staff authorized to see them, with one email summary per assignment. An accepted result means the mail provider accepted the recorded recipients. Inspect each recipient's outcome in diagnostics and use **Pending Emails** for a supported retry. Upgrading from beta.12 restores stored queue history, preserves existing choices and suppresses automatic sends for historical assignments.
 
-## Roles
+## Roles & Permissions
 
-Open `/admin/roles` with the existing role-assignment permission. **Custom roles** opens first; **Built-in roles** is a separate tab. Tab selection is preserved in the URL. Search applies to the selected tab; paginated rows show scope/owner, permission details and explicit assignment counts. Open the permission count or assignment count for details. Built-in roles remain protected; custom editing, cloning, deletion, owner scope and delegated permission ceilings retain their existing restrictions.
+Open **Administration → People & Organizations → Roles & Permissions** or go directly to `/admin/roles`. Instance administrators and delegated administrators with `Tenant.Roles.Assign` can open the workspace. **Custom roles** opens first. Choose **Built-in roles** to see the protected definitions. Tab selection is preserved in the URL. Search applies to the selected tab, and paginated rows show scope and owner, permission details and explicit assignment counts. Open the permission count or assignment count for details. Custom editing, cloning and deletion use the existing owner scope and delegation limits.
 
 ## Tenant SLA Settings
 

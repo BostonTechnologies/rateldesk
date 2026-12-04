@@ -7,7 +7,7 @@ test('OIDC-only Team keeps application Delete and hides unavailable local accoun
   await page.goto(`${origin}/auth/development`);
   await page.goto(`${origin}/admin/users`);
   await expect(page.getByTestId('app-main-content')).toHaveAttribute('data-interactive', 'true');
-  await expect(page.getByText('137 team members', { exact: true })).toBeVisible();
+  await expect(page.getByText('137 support agents', { exact: true })).toBeVisible();
   await expect(page.locator('tbody tr')).toHaveCount(25);
   await expect(page.getByRole('button', { name: 'Manage local account', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^(Enable|Disable) sign-in$/ })).toHaveCount(0);
