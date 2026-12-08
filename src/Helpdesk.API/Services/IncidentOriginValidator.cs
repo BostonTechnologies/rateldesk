@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Claims;
 using System.Text.Json;
 using AutomationTrace;
@@ -30,7 +31,12 @@ public sealed class IncidentOriginValidator(HelpdeskDbContext db, IServicePrinci
         var jobDefinition = context.JobExecution?.DefinitionId ?? (context.SourceKind != "script" ? context.Definition?.Id : null);
         if (jobDefinition is not null && jobRun is not null)
             allowed.Add(publicWeb + "/jobs/" + Uri.EscapeDataString(jobDefinition) + "/runs/" + Uri.EscapeDataString(jobRun));
-        if (context.Links.Any(link => !allowed.Contains(link.Url, StringComparer.Ordinal))) return Fail(403, "presentation-link-rejected");
+        if (context.Links.Any(link => link.Kind switch
+            {
+                "monitoring-client" or "monitoring-occurrence" or "sensor" => !AllowsAlertLink(link, context, publicWeb, service.PeerTenantId),
+                _ => !allowed.Contains(link.Url, StringComparer.Ordinal)
+            }))
+            return Fail(403, "presentation-link-rejected");
         if (context.Origin is not { } origin) return new();
         var local = (await settings.ResolveAsync(ct)).Identity;
         if (origin.SourceInstanceId != local.InstanceId || origin.Organization.Id != approved.Organization.Id)
@@ -71,6 +77,27 @@ public sealed class IncidentOriginValidator(HelpdeskDbContext db, IServicePrinci
             return Fail(403, "origin-execution-rejected");
         return new(request);
     }
+    private static bool AllowsAlertLink(AutomationLink link, AutomationIncidentContext context, string publicWeb, string? peerTenantId)
+    {
+        if (context.SchemaVersion != AutomationTraceContract.AlertContextVersion ||
+            !int.TryParse(peerTenantId, NumberStyles.None, CultureInfo.InvariantCulture, out var tenant) || tenant <= 0)
+            return false;
+        var tenantId = tenant.ToString(CultureInfo.InvariantCulture);
+        var route = link.Kind switch
+        {
+            "monitoring-client" when context.Monitoring is not null => $"/clients?tenantId={tenantId}&clientId=",
+            "monitoring-occurrence" when context.Monitoring is not null || context.Sensor is not null => $"/monitoring?tenantId={tenantId}&alert=",
+            "sensor" when context.Sensor is not null => $"/sensors?tenantId={tenantId}&sensorId=",
+            _ => null
+        };
+        if (route is null) return false;
+        var prefix = publicWeb + route;
+        if (link.Url.Length != prefix.Length + 36 || !link.Url.StartsWith(prefix, StringComparison.Ordinal) ||
+            !Guid.TryParseExact(link.Url.AsSpan(prefix.Length), "D", out var id) || id == Guid.Empty)
+            return false;
+        return link.Kind != "sensor" || Guid.TryParseExact(context.Definition?.Id, "D", out var sensorId) && sensorId == id;
+    }
+
     private static string? Get(JsonElement element, string key) => element.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
     private static IncidentOriginValidation Fail(int status, string code) => new(Error: IncidentReceiverContract.Problem(status, code));
 }

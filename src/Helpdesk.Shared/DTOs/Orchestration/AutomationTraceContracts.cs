@@ -7,6 +7,10 @@ public static class AutomationTraceContract
 {
     public const string OriginVersion = "rateldesk.automation-origin.v1";
     public const string ContextVersion = "netratel.incident-context.v1";
+    public const string AlertContextVersion = "netratel.incident-context.v2";
+    public const string MonitoringReportTemplate = "system-monitoring-report";
+    public const string SensorReportTemplate = "system-sensor-report";
+    public const string ExecutionReportTemplate = "system-execution-report";
     public const string IncidentVersion = "rateldesk.incident-create.v2";
     public const string PresentationVersion = "rateldesk.incident-presentation.v1";
     public const int MaximumContextBytes = 65_536;
@@ -53,7 +57,26 @@ public sealed record AutomationIncidentContext(string SchemaVersion, string Sour
     public IncidentPresentationSupplement? Supplement { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public AutomationJobExecution? JobExecution { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IncidentMonitoringEvidence? Monitoring { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IncidentSensorEvidence? Sensor { get; init; }
 }
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record IncidentMonitoringEvidence(string? Tenant, string Client, string? Hostname, string Rule,
+    string Resource, string Metric, string Severity, string State, double? MeasuredValue, string? DisplayValue,
+    string? BreachCondition, string? RecoveryCondition, DateTimeOffset ObservedAtUtc, DateTimeOffset RaisedAtUtc,
+    IncidentDiskEvidence? Disk = null);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record IncidentDiskEvidence(ulong TotalBytes, ulong FreeBytes, string? FileSystem);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record IncidentSensorEvidence(string? Tenant, string SensorName, string Protocol, string? TargetLabel,
+    string ProbeLocation, string Availability, string Status, int ConsecutiveFailures, int? FailureThreshold,
+    int? CheckIntervalSeconds, string FailureCondition, DateTimeOffset ObservedAtUtc, double? ResponseMilliseconds,
+    int? HttpStatus = null, int? DnsAnswers = null, DateTimeOffset? CertificateExpiresAtUtc = null);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record AutomationJobExecution(string DefinitionId, string RunId);
