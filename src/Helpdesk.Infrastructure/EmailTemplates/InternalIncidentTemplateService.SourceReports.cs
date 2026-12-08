@@ -85,8 +85,7 @@ public sealed partial class InternalIncidentTemplateService
                 ["Metric"] = monitoring.Metric, ["Resource"] = monitoring.Resource,
                 ["Value"] = monitoring.DisplayValue ?? monitoring.MeasuredValue?.ToString(CultureInfo.InvariantCulture),
                 ["Breach"] = monitoring.BreachCondition, ["Recovery"] = monitoring.RecoveryCondition,
-                ["Capacity"] = monitoring.Disk is { } disk
-                    ? $"{disk.FreeBytes.ToString("N0", CultureInfo.InvariantCulture)} of {disk.TotalBytes.ToString("N0", CultureInfo.InvariantCulture)} bytes free" : null,
+                ["Capacity"] = FormatDiskCapacity(monitoring.Disk),
                 ["FileSystem"] = monitoring.Disk?.FileSystem,
                 ["Observed"] = FormatTime(monitoring.ObservedAtUtc), ["Raised"] = FormatTime(monitoring.RaisedAtUtc)
             };
@@ -104,6 +103,29 @@ public sealed partial class InternalIncidentTemplateService
                 ["DnsAnswers"] = sensor.DnsAnswers?.ToString(CultureInfo.InvariantCulture),
                 ["CertificateExpiry"] = FormatTime(sensor.CertificateExpiresAtUtc)
             };
+    }
+
+    private static string? FormatDiskCapacity(IncidentDiskEvidence? disk)
+    {
+        if (disk is not { TotalBytes: > 0 } || disk.FreeBytes > disk.TotalBytes) return null;
+
+        var (unit, divisor) = disk.TotalBytes switch
+        {
+            >= 1UL << 50 => ("PiB", 1UL << 50),
+            >= 1UL << 40 => ("TiB", 1UL << 40),
+            >= 1UL << 30 => ("GiB", 1UL << 30),
+            _ => ("MiB", 1UL << 20)
+        };
+        var free = FormatCapacityAmount(disk.FreeBytes, divisor);
+        var total = FormatCapacityAmount(disk.TotalBytes, divisor);
+        var percentFree = 100m * disk.FreeBytes / disk.TotalBytes;
+        return FormattableString.Invariant($"{free} {unit} free / {total} {unit} total. {percentFree:0.##}% free / {100m - percentFree:0.##}% used.");
+    }
+
+    private static string FormatCapacityAmount(ulong bytes, ulong divisor)
+    {
+        var scaled = (decimal)bytes / divisor;
+        return scaled is > 0 and < 0.005m ? "<0.01" : scaled.ToString("0.##", CultureInfo.InvariantCulture);
     }
 
     private static string? FormatTime(DateTimeOffset? value) => value?.ToString("u", CultureInfo.InvariantCulture);
