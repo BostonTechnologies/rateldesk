@@ -476,7 +476,7 @@ public sealed class AutomationTraceabilityTests
         var sensorLink = new AutomationLink("sensor", "Open sensor", peer + "/sensors?tenantId=17&sensorId=" + sensorId);
         var monitoring = alert with { SourceKind = "monitoring", Monitoring = new("Test tenant", "File server", "files.example.test",
             "Low disk free", "/data", "Disk free space", "Warning", "Firing", 8, "8% free", "Below 10%", "Above 15%",
-            observed, observed.AddMinutes(1), new(100_000, 8_000, "ext4")), Links = [clientLink, occurrence] };
+            observed, observed.AddMinutes(1), new(100_000_000_000, 8_000_000_000, "ext4")), Links = [clientLink, occurrence] };
         var sensor = alert with { SourceKind = "sensor", Sensor = new("Test tenant", "Portal check", "HTTP", "Portal endpoint",
             "Server probe", "Down", "Unexpected status", 3, 3, 60, "Availability check failed", observed, 141, HttpStatus: 503),
             Definition = new(sensorId, "Portal check"), Links = [sensorLink, occurrence] };
@@ -495,6 +495,12 @@ public sealed class AutomationTraceabilityTests
             var rendered = (await preview.Content.ReadFromJsonAsync<IncidentTemplatePreview>())!;
             Assert.Contains(heading, rendered.Html);
             Assert.Contains(marker, rendered.PlainText);
+            if (context.Monitoring?.Disk is not null)
+            {
+                const string capacity = "7.45 GiB free / 93.13 GiB total. 8% free / 92% used.";
+                Assert.Contains(capacity, rendered.Html);
+                Assert.Contains(capacity, rendered.PlainText);
+            }
             Assert.DoesNotContain(marker, rendered.Subject);
             if (context.Totals is null) Assert.DoesNotContain("List requested directory", rendered.Html);
             foreach (var link in context.Links) Assert.Contains(link.Label, rendered.Html);
@@ -512,6 +518,37 @@ public sealed class AutomationTraceabilityTests
                 Assert.Equal(rendered.PlainText, report.PlainText);
             });
         }
+
+        var monitoringPresentation = Assert.Single(templates, item => item.Id == AutomationTraceContract.MonitoringReportTemplate).Presentation;
+        foreach (var (disk, expected) in new (IncidentDiskEvidence?, string?)[]
+        {
+            (new(4UL << 20, 0, "ext4"), "0 MiB free / 4 MiB total. 0% free / 100% used."),
+            (new(2UL << 40, 1UL << 40, "ext4"), "1 TiB free / 2 TiB total. 50% free / 50% used."),
+            (new(4UL << 50, 1UL << 50, "ext4"), "1 PiB free / 4 PiB total. 25% free / 75% used."),
+            (null, null)
+        })
+        {
+            var context = monitoring with { Monitoring = monitoring.Monitoring! with { Disk = disk } };
+            using var preview = await PairingBusinessFixture.SendAsync(h, token, HttpMethod.Post,
+                cataloguePath + "/preview", new IncidentTemplatePreviewRequest(monitoringPresentation, context));
+            Assert.Equal(HttpStatusCode.OK, preview.StatusCode);
+            var report = (await preview.Content.ReadFromJsonAsync<IncidentTemplatePreview>())!;
+            if (expected is null)
+            {
+                Assert.DoesNotContain("Disk capacity", report.Html);
+                Assert.DoesNotContain("Disk capacity", report.PlainText);
+            }
+            else
+            {
+                Assert.Contains(expected, report.Html);
+                Assert.Contains(expected, report.PlainText);
+            }
+        }
+
+        var invalidDisk = monitoring with { Monitoring = monitoring.Monitoring! with { Disk = new(0, 1, null) } };
+        using var invalid = await PairingBusinessFixture.SendAsync(h, token, HttpMethod.Post,
+            cataloguePath + "/preview", new IncidentTemplatePreviewRequest(monitoringPresentation, invalidDisk));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, invalid.StatusCode);
 
         var sensorPresentation = Assert.Single(templates, item => item.Id == AutomationTraceContract.SensorReportTemplate).Presentation;
         var rejectedLinks = new[]
