@@ -34,12 +34,13 @@ public static class AutomationIncidentEndpoints
             return await IncidentReceiver.ExecuteCreateAsync(http.RequestServices, http.User, source, key, dto, http, ct, body);
         });
         group.MapGet("/incident-templates", async (HttpContext http, IIncidentReceiverAuthorization authorization,
-            InternalIncidentTemplateService templates, CancellationToken ct) =>
+            InternalIncidentTemplateService templates, string? contextVersion, CancellationToken ct) =>
         {
             IncidentReceiverContract.TrySource(http.Request.Headers, out var source);
             var approved = await authorization.ResolveAsync(http.User, source, IncidentReceiverOperation.ReadPresentation, ct);
             return approved is null ? IncidentReceiverContract.Problem(403, "incident-template-access-denied") :
-                Results.Ok(await templates.CatalogueAsync(approved.Organization.Id, ct));
+                Results.Ok(await templates.CatalogueAsync(approved.Organization.Id, ct,
+                    typedAlerts: contextVersion == AutomationTraceContract.AlertContextVersion));
         });
         group.MapPost("/incident-templates/preview", async (HttpContext http, IIncidentReceiverAuthorization authorization,
             InternalIncidentTemplateService templates, CancellationToken ct) =>

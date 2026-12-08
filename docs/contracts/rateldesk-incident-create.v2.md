@@ -34,6 +34,27 @@ and correlation against its server-owned admitted binding. Input keys named `use
 different entities. The native run correlation and original dispatch correlation
 are both retained.
 
+## Typed monitoring and sensor reports
+
+A producer that supports typed alerts requests the authenticated template catalogue with
+`?contextVersion=netratel.incident-context.v2`. The receiver adds the compatible
+`system-monitoring-report`, `system-sensor-report` and `system-execution-report` identities to that catalogue.
+Execution continues to use the v1 context with native targets and steps. The two new alert reports use a v2
+context and pin that schema in the presentation reference. The V2 create envelope, queue-create envelope,
+idempotency scope and receipt contracts remain in use. Existing template references and revision 1 digests
+retain their published behaviour. [Typed alert payload schema](netratel.incident-alert-context.v2.json)
+
+For v2 monitoring, the context carries captured rule, metric, observed value, conditions, timestamps and
+available disk facts. For v2 sensors, it carries protocol, probe outcome and timing, bounded protocol
+diagnostics, and the saved failure threshold when retained. Sensor targets travel as protocol labels.
+Credentials, headers and literal sensor endpoints stay in NetRatel. Source and occurrence links point
+to authenticated NetRatel pages. Alert context supplies no execution targets. The receiver checks the
+exact source kind and schema against the selected reference before both preview and acceptance.
+
+Deploy the updated receiver before choosing a typed alert report. Roll back that selection by deliberately
+choosing a supported revision and publishing a new Flow version. Preserve the captured payload and original
+receipt for any delivery already started.
+
 ## Immutable presentation and fingerprint
 
 Standard mode pins a versioned built-in presentation. Template mode pins a published

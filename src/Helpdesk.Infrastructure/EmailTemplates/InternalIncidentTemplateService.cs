@@ -48,8 +48,9 @@ public sealed partial class InternalIncidentTemplateService(HelpdeskDbContext db
     private static partial Regex SubjectToken();
     public static string Hash(string value) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
     private static readonly string[] SafeSubjectTokens = ["RequestReference", "RequestTitle", "ServiceName", "DefinitionName", "SourceKind", "SourceOutcome", "TargetSummary"];
-    private static IncidentPresentationReference Reference(string id, int revision, string subject, string html, string layout, string[] sources, string mode = "template") =>
-        new(mode, id, revision.ToString(CultureInfo.InvariantCulture), AutomationTraceContract.ContextVersion,
+    private static IncidentPresentationReference Reference(string id, int revision, string subject, string html, string layout, string[] sources,
+        string mode = "template", string schema = AutomationTraceContract.ContextVersion) =>
+        new(mode, id, revision.ToString(CultureInfo.InvariantCulture), schema,
             Hash(JsonSerializer.Serialize(new { subject, html, sources }, AutomationTraceValidation.Json)), Hash(layout));
     public static IncidentPresentationReference Standard => Reference("system-standard", 1, DefaultSubject, DefaultHtml, "", Sources, "standard");
     private static IEnumerable<(string Id, string Name, string[] Sources)> Defaults() =>
@@ -70,10 +71,13 @@ public sealed partial class InternalIncidentTemplateService(HelpdeskDbContext db
         return Render(draft.SubjectTemplate, html, sample,
             Reference("draft-preview", 1, draft.SubjectTemplate, html, layout, draft.SourceKinds.ToArray()));
     }
-    public async Task<IReadOnlyList<IncidentTemplateCatalogueItem>> CatalogueAsync(string org, CancellationToken ct)
+    public async Task<IReadOnlyList<IncidentTemplateCatalogueItem>> CatalogueAsync(string org, CancellationToken ct, bool typedAlerts = false)
     {
         var result = Defaults().Select(x => new IncidentTemplateCatalogueItem(x.Id, x.Name, null, Purpose, x.Sources,
             Reference(x.Id, 1, DefaultSubject, DefaultHtml, "", x.Sources, x.Id == "system-standard" ? "standard" : "template"), false, false)).ToList();
+        if (typedAlerts)
+            result.AddRange(SourceReports.Select(report => new IncidentTemplateCatalogueItem(report.Id, report.Name, null, Purpose,
+                report.Sources, report.Presentation, false, false)));
         var revisions = await (from revision in db.Set<InternalIncidentTemplateRevision>().AsNoTracking()
                                join template in db.Set<InternalIncidentTemplateRecord>().AsNoTracking() on revision.TemplateId equals template.Id
                                where template.OrganizationId == org && template.Purpose == Purpose && !template.Retired &&
@@ -88,8 +92,15 @@ public sealed partial class InternalIncidentTemplateService(HelpdeskDbContext db
 
     public async Task<IncidentTemplatePreview> RenderAsync(string org, IncidentTemplatePreviewRequest input, CancellationToken ct)
     {
-        if (!AutomationTraceValidation.Context(input.Context) || !AutomationTraceValidation.Presentation(input.Presentation))
+        if (!AutomationTraceValidation.Context(input.Context) || !AutomationTraceValidation.Presentation(input.Presentation) ||
+            input.Context.SchemaVersion != input.Presentation.SchemaVersion)
             throw new ArgumentException("invalid-presentation-context");
+        if (SourceReports.FirstOrDefault(report => report.Id == input.Presentation.TemplateId) is { } source)
+        {
+            if (input.Presentation != source.Presentation || !source.Sources.Contains(input.Context.SourceKind))
+                throw new ArgumentException("presentation-revision-incompatible");
+            return Render(source.Subject, source.Html, input.Context, input.Presentation);
+        }
         var builtIn = Defaults().FirstOrDefault(x => x.Id == input.Presentation.TemplateId);
         string subject, html;
         if (builtIn.Id is not null)
@@ -108,7 +119,8 @@ public sealed partial class InternalIncidentTemplateService(HelpdeskDbContext db
                 x.TemplateId == id && x.Revision == revision && x.OrganizationId == org, ct)
                 ?? throw new ArgumentException("presentation-revision-unavailable");
             if (saved.Revoked) throw new ArgumentException("presentation-revision-revoked");
-            if (input.Presentation.Mode != "template" || saved.ContentDigest != input.Presentation.ContentDigest ||
+            if (input.Presentation.Mode != "template" || input.Presentation.SchemaVersion != AutomationTraceContract.ContextVersion ||
+                saved.ContentDigest != input.Presentation.ContentDigest ||
                 saved.LayoutDigest != input.Presentation.LayoutDigest || !ReadSources(saved.SourceKindsJson).Contains(input.Context.SourceKind))
                 throw new ArgumentException("presentation-revision-incompatible");
             subject = saved.SubjectTemplate; html = saved.ExpandedHtml;
@@ -124,6 +136,7 @@ public sealed partial class InternalIncidentTemplateService(HelpdeskDbContext db
         if (publicSubject.Length == 0) publicSubject = "Automation " + context.SourceOutcome;
         publicSubject = publicSubject[..Math.Min(200, publicSubject.Length)];
         var model = new Dictionary<string, object?>(safe);
+        AddSourceEvidence(model, context);
         model["Summary"] = safe["TargetSummary"];
         model["SubmittedBy"] = context.Origin is null ? null : context.Origin.SubmittedBy?.DisplayName ?? "Unavailable in retained evidence";
         model["RequestedFor"] = context.Origin is null ? null : context.Origin.RequestedFor?.DisplayName ?? "Unavailable in retained evidence";

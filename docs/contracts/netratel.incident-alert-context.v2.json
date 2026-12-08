@@ -1,0 +1,578 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.rateldesk.example/netratel.incident-alert-context.v2.json",
+  "title": "NetRatel typed monitoring and sensor incident payload",
+  "$ref": "#/$defs/create",
+  "$defs": {
+    "create": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "contractVersion": {
+          "const": "rateldesk.incident-create.v2"
+        },
+        "target": {
+          "$ref": "rateldesk-incident-create.v2.json#/$defs/target"
+        },
+        "presentation": {
+          "$ref": "#/$defs/presentation"
+        },
+        "context": {
+          "$ref": "#/$defs/context"
+        }
+      },
+      "required": [
+        "contractVersion",
+        "target",
+        "presentation",
+        "context"
+      ],
+      "if": {
+        "properties": {
+          "context": {
+            "properties": {
+              "sourceKind": {
+                "const": "sensor"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "presentation": {
+            "properties": {
+              "templateId": {
+                "const": "system-sensor-report"
+              }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "presentation": {
+            "properties": {
+              "templateId": {
+                "const": "system-monitoring-report"
+              }
+            }
+          }
+        }
+      }
+    },
+    "context": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schemaVersion": {
+          "const": "netratel.incident-context.v2"
+        },
+        "sourceKind": {
+          "enum": [
+            "alert",
+            "monitoring",
+            "sensor"
+          ]
+        },
+        "origin": {
+          "type": "null"
+        },
+        "nativeRequestId": {
+          "type": "null"
+        },
+        "definition": {
+          "anyOf": [
+            {
+              "$ref": "rateldesk-incident-create.v2.json#/$defs/entity"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "executionId": {
+          "type": "null"
+        },
+        "flowRunId": {
+          "type": "string",
+          "maxLength": 36,
+          "format": "uuid"
+        },
+        "actionId": {
+          "type": "string",
+          "maxLength": 36,
+          "format": "uuid"
+        },
+        "sourceOutcome": {
+          "type": "string",
+          "maxLength": 24,
+          "enum": [
+            "Succeeded",
+            "Failed",
+            "Skipped",
+            "Cancelled",
+            "TimedOut",
+            "Unknown",
+            "Unsupported",
+            "Denied"
+          ]
+        },
+        "startedAtUtc": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 40,
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "completedAtUtc": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 40,
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "totals": {
+          "type": "null"
+        },
+        "targets": {
+          "type": "array",
+          "maxItems": 0
+        },
+        "omittedTargets": {
+          "const": 0
+        },
+        "evidenceState": {
+          "type": "string",
+          "maxLength": 32,
+          "enum": [
+            "available",
+            "truncated",
+            "redacted",
+            "unavailable"
+          ]
+        },
+        "links": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/link"
+          },
+          "maxItems": 3
+        },
+        "supplement": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "rateldesk-incident-create.v2.json#/$defs/presentationSupplement"
+            }
+          ]
+        },
+        "jobExecution": {
+          "type": "null"
+        },
+        "monitoring": {
+          "$ref": "#/$defs/monitoring"
+        },
+        "sensor": {
+          "$ref": "#/$defs/sensor"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "sourceKind",
+        "origin",
+        "nativeRequestId",
+        "definition",
+        "executionId",
+        "flowRunId",
+        "actionId",
+        "sourceOutcome",
+        "startedAtUtc",
+        "completedAtUtc",
+        "totals",
+        "targets",
+        "omittedTargets",
+        "evidenceState",
+        "links"
+      ],
+      "if": {
+        "properties": {
+          "sourceKind": {
+            "const": "sensor"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "sensor"
+        ],
+        "not": {
+          "required": [
+            "monitoring"
+          ]
+        }
+      },
+      "else": {
+        "required": [
+          "monitoring"
+        ],
+        "not": {
+          "required": [
+            "sensor"
+          ]
+        }
+      }
+    },
+    "presentation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "const": "template"
+        },
+        "templateId": {
+          "enum": [
+            "system-monitoring-report",
+            "system-sensor-report"
+          ]
+        },
+        "revision": {
+          "type": "string",
+          "maxLength": 32,
+          "minLength": 1
+        },
+        "schemaVersion": {
+          "const": "netratel.incident-context.v2"
+        },
+        "contentDigest": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "layoutDigest": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      },
+      "required": [
+        "mode",
+        "templateId",
+        "revision",
+        "schemaVersion",
+        "contentDigest",
+        "layoutDigest"
+      ]
+    },
+    "monitoring": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tenant": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 128
+        },
+        "client": {
+          "type": "string",
+          "maxLength": 256,
+          "minLength": 1
+        },
+        "hostname": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 256
+        },
+        "rule": {
+          "type": "string",
+          "maxLength": 256,
+          "minLength": 1
+        },
+        "resource": {
+          "type": "string",
+          "maxLength": 512,
+          "minLength": 1
+        },
+        "metric": {
+          "type": "string",
+          "maxLength": 128,
+          "minLength": 1
+        },
+        "severity": {
+          "type": "string",
+          "maxLength": 64,
+          "minLength": 1
+        },
+        "state": {
+          "type": "string",
+          "maxLength": 64,
+          "minLength": 1
+        },
+        "measuredValue": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "displayValue": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 256
+        },
+        "breachCondition": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 256
+        },
+        "recoveryCondition": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 256
+        },
+        "observedAtUtc": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "raisedAtUtc": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "disk": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/disk"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "tenant",
+        "client",
+        "hostname",
+        "rule",
+        "resource",
+        "metric",
+        "severity",
+        "state",
+        "measuredValue",
+        "displayValue",
+        "breachCondition",
+        "recoveryCondition",
+        "observedAtUtc",
+        "raisedAtUtc"
+      ]
+    },
+    "sensor": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tenant": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 128
+        },
+        "sensorName": {
+          "type": "string",
+          "maxLength": 256,
+          "minLength": 1
+        },
+        "protocol": {
+          "enum": [
+            "HTTP",
+            "TCP",
+            "DNS",
+            "ICMP",
+            "TLS"
+          ]
+        },
+        "targetLabel": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 256
+        },
+        "probeLocation": {
+          "type": "string",
+          "maxLength": 256,
+          "minLength": 1
+        },
+        "availability": {
+          "enum": [
+            "Up",
+            "Down",
+            "Unknown"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "maxLength": 96,
+          "minLength": 1
+        },
+        "consecutiveFailures": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000
+        },
+        "failureThreshold": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "checkIntervalSeconds": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 86400
+        },
+        "failureCondition": {
+          "type": "string",
+          "maxLength": 256,
+          "minLength": 1
+        },
+        "observedAtUtc": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "responseMilliseconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "httpStatus": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 100,
+          "maximum": 599
+        },
+        "dnsAnswers": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1000000
+        },
+        "certificateExpiresAtUtc": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "tenant",
+        "sensorName",
+        "protocol",
+        "targetLabel",
+        "probeLocation",
+        "availability",
+        "status",
+        "consecutiveFailures",
+        "failureThreshold",
+        "checkIntervalSeconds",
+        "failureCondition",
+        "observedAtUtc",
+        "responseMilliseconds"
+      ]
+    },
+    "disk": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "totalBytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "freeBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "fileSystem": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "totalBytes",
+        "freeBytes",
+        "fileSystem"
+      ]
+    },
+    "link": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "type": "string",
+          "maxLength": 32,
+          "enum": [
+            "source-request",
+            "source-portal",
+            "native-request",
+            "job-run",
+            "flow-run",
+            "monitoring-client",
+            "monitoring-occurrence",
+            "sensor"
+          ]
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "url": {
+          "type": "string",
+          "maxLength": 2048,
+          "format": "uri",
+          "pattern": "^https://"
+        }
+      },
+      "required": [
+        "kind",
+        "label",
+        "url"
+      ]
+    }
+  }
+}
