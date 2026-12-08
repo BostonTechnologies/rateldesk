@@ -467,11 +467,19 @@ public sealed class AutomationTraceabilityTests
         var alert = baseline.Context with { SchemaVersion = AutomationTraceContract.AlertContextVersion,
             Origin = null, NativeRequestId = null, ExecutionId = null, JobExecution = null, Totals = null, Targets = [], Links = [],
             OmittedTargets = 0, Supplement = null };
+        const string peer = "https://peer.example.test";
+        const string sensorId = "271e828a-4b11-4c00-ab94-ab0c8cd42d7f";
+        var occurrence = new AutomationLink("monitoring-occurrence", "Open alert",
+            peer + "/monitoring?tenantId=17&alert=31496b73-6a3c-4f85-893e-3e51c7e9626b");
+        var clientLink = new AutomationLink("monitoring-client", "Open client",
+            peer + "/clients?tenantId=17&clientId=05047d69-e6a9-4ce5-b23c-7fc98c632275");
+        var sensorLink = new AutomationLink("sensor", "Open sensor", peer + "/sensors?tenantId=17&sensorId=" + sensorId);
         var monitoring = alert with { SourceKind = "monitoring", Monitoring = new("Test tenant", "File server", "files.example.test",
             "Low disk free", "/data", "Disk free space", "Warning", "Firing", 8, "8% free", "Below 10%", "Above 15%",
-            observed, observed.AddMinutes(1), new(100_000, 8_000, "ext4")) };
+            observed, observed.AddMinutes(1), new(100_000, 8_000, "ext4")), Links = [clientLink, occurrence] };
         var sensor = alert with { SourceKind = "sensor", Sensor = new("Test tenant", "Portal check", "HTTP", "Portal endpoint",
-            "Server probe", "Down", "Unexpected status", 3, 3, 60, "Availability check failed", observed, 141, HttpStatus: 503) };
+            "Server probe", "Down", "Unexpected status", 3, 3, 60, "Availability check failed", observed, 141, HttpStatus: 503),
+            Definition = new(sensorId, "Portal check"), Links = [sensorLink, occurrence] };
 
         foreach (var (id, context, heading, marker) in new[]
         {
@@ -489,6 +497,7 @@ public sealed class AutomationTraceabilityTests
             Assert.Contains(marker, rendered.PlainText);
             Assert.DoesNotContain(marker, rendered.Subject);
             if (context.Totals is null) Assert.DoesNotContain("List requested directory", rendered.Html);
+            foreach (var link in context.Links) Assert.Contains(link.Label, rendered.Html);
 
             var body = baseline with { Presentation = reference, Context = context };
             using var created = await SendAsync(h, token, id, body);
@@ -502,6 +511,25 @@ public sealed class AutomationTraceabilityTests
                 var report = Assert.Single(reports, entry => entry.Html == rendered.Html);
                 Assert.Equal(rendered.PlainText, report.PlainText);
             });
+        }
+
+        var sensorPresentation = Assert.Single(templates, item => item.Id == AutomationTraceContract.SensorReportTemplate).Presentation;
+        var rejectedLinks = new[]
+        {
+            sensorLink with { Url = sensorLink.Url.Replace("tenantId=17", "tenantId=18", StringComparison.Ordinal) },
+            sensorLink with { Url = sensorLink.Url.Replace(peer, "https://other.example.test", StringComparison.Ordinal) },
+            sensorLink with { Url = sensorLink.Url.Replace(sensorId, Guid.NewGuid().ToString("D"), StringComparison.Ordinal) },
+            occurrence with { Url = occurrence.Url + "&extra=1" },
+            clientLink
+        };
+        for (var index = 0; index < rejectedLinks.Length; index++)
+        {
+            using var rejected = await SendAsync(h, token, $"unapproved-alert-link-{index}", baseline with
+            {
+                Presentation = sensorPresentation, Context = sensor with { Links = [rejectedLinks[index]] }
+            });
+            Assert.Equal(HttpStatusCode.Forbidden, rejected.StatusCode);
+            Assert.Contains("presentation-link-rejected", await rejected.Content.ReadAsStringAsync());
         }
         await h.EditAsync(async db => Assert.Equal(3, await db.Set<AutomationIncidentReportRecord>().CountAsync()));
     }
