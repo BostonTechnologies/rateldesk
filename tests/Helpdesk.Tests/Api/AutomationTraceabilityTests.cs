@@ -122,6 +122,7 @@ public sealed class AutomationTraceabilityTests
     [InlineData(true)]
     public async Task Approved_queue_alert_sends_one_notification_and_the_signed_in_vendor_claims_the_linked_incident(bool postgres)
     {
+        const string expectedSubject = "Request automation — Failed";
         const string groupId = "app-vendor";
         const string vendorId = "vendor-operator";
         const string vendorEmail = "vendor@example.test";
@@ -179,7 +180,7 @@ public sealed class AutomationTraceabilityTests
         var accepted = await first.Content.ReadAsStringAsync();
         Assert.Equal(accepted, await retry.Content.ReadAsStringAsync());
         using var receipt = JsonDocument.Parse(accepted);
-        Assert.Equal("Request automation — Failed", receipt.RootElement.GetProperty("subject").GetString());
+        Assert.Equal(expectedSubject, receipt.RootElement.GetProperty("subject").GetString());
         var incidentId = receipt.RootElement.GetProperty("integrationReceipt").GetProperty("incidentId").GetString();
         var link = $"https://receiver.example.test/incidents/{incidentId}";
 
@@ -238,7 +239,11 @@ public sealed class AutomationTraceabilityTests
             var incidentPath = "/api/v1" + new Uri(link).AbsolutePath;
             var opened = await vendor.GetFromJsonAsync<IncidentDto>(incidentPath);
             Assert.Equal(groupId, opened!.AssignedSupportGroupId);
-            Assert.Equal("Automation Failed", opened.Subject);
+            Assert.Equal(expectedSubject, opened.Subject);
+            var primary = await vendor.GetStringAsync(incidentPath + "/peek");
+            Assert.Contains("5 of 5 targets failed", primary);
+            Assert.DoesNotContain("REQ-DEMO-001", primary);
+            Assert.DoesNotContain("List requested directory", primary);
             using var state = await vendor.PostAsJsonAsync(incidentPath + "/state", new { newState = TicketState.InProgress });
             Assert.Equal(HttpStatusCode.OK, state.StatusCode);
             using var hidden = await vendor.GetAsync("/api/v1/incidents/hidden-main");
