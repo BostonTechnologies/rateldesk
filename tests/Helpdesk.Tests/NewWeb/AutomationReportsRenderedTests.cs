@@ -42,16 +42,16 @@ public sealed class AutomationReportsRenderedTests
     }
 
     [Theory]
-    [InlineData("incidents")]
-    [InlineData("requests")]
-    public void Staff_reports_load_only_after_selecting_the_automation_tab(string type)
+    [InlineData("incidents", 1)]
+    [InlineData("requests", 0)]
+    public void Incident_messages_load_staff_reports_and_the_automation_tab_shares_the_result(string type, int initialReads)
     {
         using var api = new TabApi();
         using var context = Context(api);
         var component = context.Render<TicketActivityTabs>(p => p.Add(x => x.TicketId, "demo")
             .Add(x => x.TicketType, type).Add(x => x.CanViewAutomationReports, true));
         var tab = component.FindAll("[role=tab]").Single(x => x.TextContent.Trim() == "Automation");
-        Assert.Equal(0, api.ReportReads);
+        Assert.Equal(initialReads, api.ReportReads);
         tab.Click();
         component.WaitForAssertion(() =>
         {

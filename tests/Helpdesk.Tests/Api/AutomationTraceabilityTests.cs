@@ -497,7 +497,7 @@ public sealed class AutomationTraceabilityTests
         Assert.Equal(HttpStatusCode.OK, oldPreview.StatusCode);
         Assert.Equal("Infrastructure monitoring alert", (await oldPreview.Content.ReadFromJsonAsync<IncidentTemplatePreview>())!.Subject);
 
-        var cases = new[]
+        var cases = new (string Key, string Id, AutomationIncidentContext Context, string Heading, string Marker, string Title, string? Queue)[]
         {
             (Key: "disk", Id: AutomationTraceContract.MonitoringReportTemplate, Context: monitoring, Heading: "Infrastructure monitoring alert",
                 Marker: "8% free", Title: "Warning · files.example.test · Disk /data · 92% used", Queue: (string?)"support-group"),
