@@ -44,6 +44,8 @@ public record CreateIncidentCommand(
     string? AssignedToId) : IRequest<Incident>
 {
     public bool SuppressUnassignedSupportNotification { get; init; }
+    public string? OriginalMessageHtml { get; init; }
+    public string? OriginalMessageText { get; init; }
 }
 
 /// <summary>
@@ -77,6 +79,8 @@ public class CreateIncidentCommandHandler(
                 : Uuid.CreateVersion7().ToString(),
             Title = request.Title,
             Description = request.Description,
+            OriginalEmailHtml = request.OriginalMessageHtml,
+            OriginalEmailText = request.OriginalMessageText,
             Priority = request.Priority ?? TicketPriority.Low,
             CustomerId = request.CustomerId ?? "Unknown",
             OrganizationId = request.OrganizationId ?? "Unknown",

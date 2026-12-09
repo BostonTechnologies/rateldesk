@@ -47,7 +47,7 @@ public sealed partial class InternalIncidentTemplateService(HelpdeskDbContext db
     [GeneratedRegex(@"\{\{\s*([A-Za-z][A-Za-z0-9]*)\s*\}\}", RegexOptions.CultureInvariant)]
     private static partial Regex SubjectToken();
     public static string Hash(string value) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
-    private static readonly string[] SafeSubjectTokens = ["RequestReference", "RequestTitle", "ServiceName", "DefinitionName", "SourceKind", "SourceOutcome", "TargetSummary"];
+    private static readonly string[] SafeSubjectTokens = ["RequestReference", "RequestTitle", "ServiceName", "DefinitionName", "SourceKind", "SourceOutcome", "TargetSummary", "AlertHeadline"];
     private static IncidentPresentationReference Reference(string id, int revision, string subject, string html, string layout, string[] sources,
         string mode = "template", string schema = AutomationTraceContract.ContextVersion) =>
         new(mode, id, revision.ToString(CultureInfo.InvariantCulture), schema,
@@ -71,13 +71,20 @@ public sealed partial class InternalIncidentTemplateService(HelpdeskDbContext db
         return Render(draft.SubjectTemplate, html, sample,
             Reference("draft-preview", 1, draft.SubjectTemplate, html, layout, draft.SourceKinds.ToArray()));
     }
-    public async Task<IReadOnlyList<IncidentTemplateCatalogueItem>> CatalogueAsync(string org, CancellationToken ct, bool typedAlerts = false)
+    public async Task<IReadOnlyList<IncidentTemplateCatalogueItem>> CatalogueAsync(string org, CancellationToken ct,
+        bool typedAlerts = false, bool primaryMessage = false)
     {
         var result = Defaults().Select(x => new IncidentTemplateCatalogueItem(x.Id, x.Name, null, Purpose, x.Sources,
             Reference(x.Id, 1, DefaultSubject, DefaultHtml, "", x.Sources, x.Id == "system-standard" ? "standard" : "template"), false, false)).ToList();
         if (typedAlerts)
-            result.AddRange(SourceReports.Select(report => new IncidentTemplateCatalogueItem(report.Id, report.Name, null, Purpose,
-                report.Sources, report.Presentation, false, false)));
+        {
+            foreach (var report in SourceReports)
+            {
+                if (primaryMessage && report.Schema == AutomationTraceContract.AlertContextVersion)
+                    result.Add(new(report.Id, report.Name, null, Purpose, report.Sources, report.ActionablePresentation, false, false));
+                result.Add(new(report.Id, report.Name, null, Purpose, report.Sources, report.Presentation, false, false));
+            }
+        }
         var revisions = await (from revision in db.Set<InternalIncidentTemplateRevision>().AsNoTracking()
                                join template in db.Set<InternalIncidentTemplateRecord>().AsNoTracking() on revision.TemplateId equals template.Id
                                where template.OrganizationId == org && template.Purpose == Purpose && !template.Retired &&
@@ -90,16 +97,22 @@ public sealed partial class InternalIncidentTemplateService(HelpdeskDbContext db
         return result;
     }
 
-    public async Task<IncidentTemplatePreview> RenderAsync(string org, IncidentTemplatePreviewRequest input, CancellationToken ct)
+    public async Task<IncidentTemplatePreview> RenderAsync(string org, IncidentTemplatePreviewRequest input, CancellationToken ct,
+        bool validatedLinks = false)
     {
         if (!AutomationTraceValidation.Context(input.Context) || !AutomationTraceValidation.Presentation(input.Presentation) ||
             input.Context.SchemaVersion != input.Presentation.SchemaVersion)
             throw new ArgumentException("invalid-presentation-context");
         if (SourceReports.FirstOrDefault(report => report.Id == input.Presentation.TemplateId) is { } source)
         {
-            if (input.Presentation != source.Presentation || !source.Sources.Contains(input.Context.SourceKind))
+            var actionable = source.Schema == AutomationTraceContract.AlertContextVersion &&
+                input.Presentation == source.ActionablePresentation;
+            if (!source.Sources.Contains(input.Context.SourceKind) || !actionable && input.Presentation != source.Presentation)
                 throw new ArgumentException("presentation-revision-incompatible");
-            return Render(source.Subject, source.Html, input.Context, input.Presentation);
+            if (actionable && input.Context.AlertSource is null &&
+                input.Context.Links.Any(link => link.Kind is "monitoring-client" or "monitoring-occurrence" or "sensor"))
+                throw new ArgumentException("presentation-alert-source-required");
+            return Render(actionable ? AlertSubject : source.Subject, source.Html, input.Context, input.Presentation, validatedLinks);
         }
         var builtIn = Defaults().FirstOrDefault(x => x.Id == input.Presentation.TemplateId);
         string subject, html;
@@ -125,19 +138,28 @@ public sealed partial class InternalIncidentTemplateService(HelpdeskDbContext db
                 throw new ArgumentException("presentation-revision-incompatible");
             subject = saved.SubjectTemplate; html = saved.ExpandedHtml;
         }
-        return Render(subject, html, input.Context, input.Presentation);
+        return Render(subject, html, input.Context, input.Presentation, validatedLinks);
     }
 
-    public IncidentTemplatePreview Render(string subject, string html, AutomationIncidentContext context, IncidentPresentationReference presentation)
+    public IncidentTemplatePreview Render(string subject, string html, AutomationIncidentContext context,
+        IncidentPresentationReference presentation, bool validatedLinks = false)
     {
         ValidateTemplates(subject, html);
-        var safe = SafeModel(context);
-        var publicSubject = plain.Convert(sanitizer.Sanitize(engine.Render(subject, safe, Options))).ReplaceLineEndings(" ").Trim();
+        var model = SafeModel(context);
+        var targetSummary = (string)model["TargetSummary"]!;
+        var primary = PrimaryMessage(context, targetSummary);
+        var safeSubject = new Dictionary<string, object?>(model)
+        {
+            ["RequestReference"] = null, ["RequestTitle"] = null, ["ServiceName"] = null,
+            ["AlertHeadline"] = primary.Headline
+        };
+        if (context.Origin is not null || context.SourceKind == "request")
+            safeSubject["DefinitionName"] = "Request automation";
+        var publicSubject = plain.Convert(sanitizer.Sanitize(engine.Render(subject, safeSubject, Options))).ReplaceLineEndings(" ").Trim();
         if (publicSubject.Length == 0) publicSubject = "Automation " + context.SourceOutcome;
-        publicSubject = publicSubject[..Math.Min(200, publicSubject.Length)];
-        var model = new Dictionary<string, object?>(safe);
+        publicSubject = Limit(publicSubject, 199);
         AddSourceEvidence(model, context);
-        model["Summary"] = safe["TargetSummary"];
+        model["Summary"] = targetSummary;
         model["SubmittedBy"] = context.Origin is null ? null : context.Origin.SubmittedBy?.DisplayName ?? "Unavailable in retained evidence";
         model["RequestedFor"] = context.Origin is null ? null : context.Origin.RequestedFor?.DisplayName ?? "Unavailable in retained evidence";
         model["EvidenceState"] = context.EvidenceState;
@@ -165,7 +187,7 @@ public sealed partial class InternalIncidentTemplateService(HelpdeskDbContext db
             ["Ordinal"] = g.Key.Ordinal, ["Name"] = g.Key.Name, ["Type"] = g.Key.Type, ["Outcome"] = g.Key.Outcome,
             ["ExitCode"] = g.Key.ExitCode?.ToString(CultureInfo.InvariantCulture) ?? "Unavailable", ["Reason"] = g.Key.Reason, ["ErrorExcerpt"] = g.Key.ErrorExcerpt
         }).ToArray();
-        var links = (context.Origin?.Links ?? []).Concat(context.Links).Where(AutomationTraceValidation.SafeLink).ToArray();
+        var links = validatedLinks ? StaffSourceLinks(context) : [];
         model["Links"] = links.Select(x => new Dictionary<string, object?> { ["Label"] = x.Label, ["Url"] = x.Url }).ToArray();
         var omitted = context.OmittedTargets + context.Targets.Sum(x => x.OmittedSteps) + Math.Max(0, groups.Length - 12);
         model["Omitted"] = omitted == 0 ? null : $"{omitted} additional target, step or error groups omitted by report limits. Open the authorized execution for full retained evidence.";
@@ -178,14 +200,48 @@ public sealed partial class InternalIncidentTemplateService(HelpdeskDbContext db
         }
         foreach (var element in document.QuerySelectorAll("img,style,link,iframe")) element.Remove();
         foreach (var element in document.QuerySelectorAll("[style]")) element.RemoveAttribute("style");
+        var missingLinks = links.Where(link => !document.QuerySelectorAll("a[href]").Any(a => a.GetAttribute("href") == link.Url)).ToArray();
+        if (missingLinks.Length > 0 && document.Body is { } body)
+        {
+            var heading = document.CreateElement("h4");
+            heading.TextContent = "Source links";
+            body.AppendChild(heading);
+            var list = document.CreateElement("ul");
+            body.AppendChild(list);
+            foreach (var link in missingLinks)
+            {
+                var item = document.CreateElement("li");
+                var anchor = document.CreateElement("a");
+                anchor.TextContent = link.Label;
+                anchor.SetAttribute("href", link.Url);
+                anchor.SetAttribute("rel", "noopener noreferrer");
+                anchor.SetAttribute("target", "_blank");
+                item.AppendChild(anchor);
+                list.AppendChild(item);
+            }
+        }
         var result = document.Body?.InnerHtml ?? "";
         if (Encoding.UTF8.GetByteCount(result) > 65_536) throw new ArgumentException("presentation-output-limit");
         var textDocument = new HtmlParser().ParseDocument(result);
         foreach (var cell in textDocument.QuerySelectorAll("th,td")) cell.AppendChild(textDocument.CreateTextNode(" | "));
         foreach (var block in textDocument.QuerySelectorAll("br,p,div,h1,h2,h3,h4,h5,h6,li,tr,dd,dt,pre,summary"))
             block.AppendChild(textDocument.CreateTextNode("\n"));
-        return new(publicSubject, safe["TargetSummary"]?.ToString() ?? "Automation execution", result,
-            plain.Convert(textDocument.Body?.InnerHtml ?? result), presentation);
+        return new(publicSubject, primary.Description, result, plain.Convert(textDocument.Body?.InnerHtml ?? result), presentation)
+        {
+            PrimaryHtml = sanitizer.Sanitize(PrimaryHtml(primary.Description)),
+            StaffLinks = links
+        };
+    }
+
+    private static AutomationLink[] StaffSourceLinks(AutomationIncidentContext context)
+    {
+        var links = (context.Origin?.Links ?? []).Concat(context.Links).ToList();
+        if (links.FirstOrDefault(link => link.Kind == "job-run") is { } run)
+        {
+            var suffix = run.Url.LastIndexOf("/runs/", StringComparison.Ordinal);
+            if (suffix > 0) links.Add(new("job-definition", "Open job definition", run.Url[..suffix]));
+        }
+        return links.ToArray();
     }
     private static Dictionary<string, object?> SafeModel(AutomationIncidentContext context) => new()
     {

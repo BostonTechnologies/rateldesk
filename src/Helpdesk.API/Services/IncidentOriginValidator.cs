@@ -20,23 +20,10 @@ public sealed class IncidentOriginValidator(HelpdeskDbContext db, IServicePrinci
     {
         var service = await services.ResolvePrincipalAsync(principal, ServiceIdentityScopes.IncidentCreate, ct);
         if (service?.MappingId is not { } mappingId) return Fail(403, "presentation-peer-unavailable");
-        var connection = await db.Set<SystemConnection>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == mappingId && x.State == "connected", ct);
-        var pair = connection is null ? null : await db.Set<SystemPair>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == connection.PairId && x.State == "paired", ct);
-        if (pair is null) return Fail(403, "presentation-peer-unavailable");
-        var peer = SystemPairingService.Read<PairingMetadata>(pair.PeerJson);
-        var publicWeb = peer.WebOrigin.TrimEnd('/');
-        var allowed = new List<string> { publicWeb + "/flows?tenantId=" + service.PeerTenantId + "&run=" + context.FlowRunId };
-        if (context.NativeRequestId is not null) allowed.Add(publicWeb + "/requests?search=" + context.NativeRequestId);
+        if (await ValidatePeerLinksAsync(service, approved, context, ct) is { } linkError)
+            return new(Error: linkError);
         var jobRun = context.JobExecution?.RunId ?? (context.SourceKind != "script" ? context.ExecutionId : null);
         var jobDefinition = context.JobExecution?.DefinitionId ?? (context.SourceKind != "script" ? context.Definition?.Id : null);
-        if (jobDefinition is not null && jobRun is not null)
-            allowed.Add(publicWeb + "/jobs/" + Uri.EscapeDataString(jobDefinition) + "/runs/" + Uri.EscapeDataString(jobRun));
-        if (context.Links.Any(link => link.Kind switch
-            {
-                "monitoring-client" or "monitoring-occurrence" or "sensor" => !AllowsAlertLink(link, context, publicWeb, service.PeerTenantId),
-                _ => !allowed.Contains(link.Url, StringComparer.Ordinal)
-            }))
-            return Fail(403, "presentation-link-rejected");
         if (context.Origin is not { } origin) return new();
         var local = (await settings.ResolveAsync(ct)).Identity;
         if (origin.SourceInstanceId != local.InstanceId || origin.Organization.Id != approved.Organization.Id)
@@ -77,12 +64,71 @@ public sealed class IncidentOriginValidator(HelpdeskDbContext db, IServicePrinci
             return Fail(403, "origin-execution-rejected");
         return new(request);
     }
-    private static bool AllowsAlertLink(AutomationLink link, AutomationIncidentContext context, string publicWeb, string? peerTenantId)
+
+    public async Task<IResult?> ValidatePreviewLinksAsync(ClaimsPrincipal principal, AuthorizedIncidentSource approved,
+        IncidentTemplatePreviewRequest input, CancellationToken ct)
     {
-        if (context.SchemaVersion != AutomationTraceContract.AlertContextVersion ||
-            !int.TryParse(peerTenantId, NumberStyles.None, CultureInfo.InvariantCulture, out var tenant) || tenant <= 0)
-            return false;
+        if (input.Context.Links.Count == 0) return null;
+        var scope = input.Presentation.Mode == "standard" ? ServiceIdentityScopes.IncidentReceipts : ServiceIdentityScopes.IncidentTemplates;
+        var service = await services.ResolvePrincipalAsync(principal, scope, ct);
+        return service is null ? IncidentReceiverContract.Problem(403, "presentation-peer-unavailable") :
+            await ValidatePeerLinksAsync(service, approved, input.Context, ct);
+    }
+
+    public async Task<AutomationIncidentContext> ForPresentationAsync(AutomationIncidentContext context, CancellationToken ct)
+    {
+        if (context.Origin is not { Links.Count: > 0 } origin) return context;
+        var local = (await settings.ResolveAsync(ct)).Identity;
+        var web = CanonicalWebBase(local.WebBaseUrl);
+        var id = Uri.EscapeDataString(origin.Request.Id);
+        var links = origin.Links.Where(link => web is not null && origin.SourceInstanceId == local.InstanceId &&
+            link.Url == (link.Kind switch
+            {
+                "source-request" => web + "/requests/" + id,
+                "source-portal" => web + "/self-service/my-requests/" + id,
+                _ => null
+            })).ToArray();
+        return context with { Origin = origin with { Links = links } };
+    }
+
+    private async Task<IResult?> ValidatePeerLinksAsync(ServicePrincipalRegistration service, AuthorizedIncidentSource approved,
+        AutomationIncidentContext context, CancellationToken ct)
+    {
+        var connection = await db.Set<SystemConnection>().AsNoTracking()
+            .SingleOrDefaultAsync(x => x.Id == service.MappingId && x.State == "connected", ct);
+        var pair = connection is null ? null : await db.Set<SystemPair>().AsNoTracking()
+            .SingleOrDefaultAsync(x => x.Id == connection.PairId && x.State == "paired", ct);
+        if (pair is null) return IncidentReceiverContract.Problem(403, "presentation-peer-unavailable");
+        var peer = SystemPairingService.Read<PairingMetadata>(pair.PeerJson);
+        if (peer.InstallationId != service.PeerInstanceId || peer.ProducerInstanceId != approved.Source.SourceInstanceId.ToString("D"))
+            return IncidentReceiverContract.Problem(403, "presentation-peer-unavailable");
+        if (context.Links.Count == 0) return null;
+        var web = CanonicalWebBase(peer.WebOrigin);
+        if (web is null || !int.TryParse(service.PeerTenantId, NumberStyles.None, CultureInfo.InvariantCulture, out var tenant) || tenant <= 0)
+            return IncidentReceiverContract.Problem(403, "presentation-link-rejected");
         var tenantId = tenant.ToString(CultureInfo.InvariantCulture);
+        var run = context.JobExecution?.RunId ?? (context.SourceKind != "script" ? context.ExecutionId : null);
+        var definition = context.JobExecution?.DefinitionId ?? (context.SourceKind != "script" ? context.Definition?.Id : null);
+        return context.Links.All(link => link.Kind switch
+        {
+            "flow-run" => link.Url == $"{web}/flows?tenantId={tenantId}&run={context.FlowRunId}",
+            "native-request" => context.NativeRequestId is { } id && link.Url == $"{web}/requests?search={id}",
+            "job-run" => PositiveId(definition) && PositiveId(run) && link.Url == $"{web}/jobs/{definition}/runs/{run}",
+            "monitoring-client" or "monitoring-occurrence" or "sensor" => AllowsAlertLink(link, context, web, tenantId),
+            _ => false
+        }) ? null : IncidentReceiverContract.Problem(403, "presentation-link-rejected");
+    }
+
+    private static string? CanonicalWebBase(string value) =>
+        Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme == "https" &&
+        uri.UserInfo.Length == 0 && uri.Query.Length == 0 && uri.Fragment.Length == 0 ? value.TrimEnd('/') : null;
+
+    private static bool PositiveId(string? value) => long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0
+        && id.ToString(CultureInfo.InvariantCulture) == value;
+
+    private static bool AllowsAlertLink(AutomationLink link, AutomationIncidentContext context, string publicWeb, string tenantId)
+    {
+        if (context.SchemaVersion != AutomationTraceContract.AlertContextVersion) return false;
         var route = link.Kind switch
         {
             "monitoring-client" when context.Monitoring is not null => $"/clients?tenantId={tenantId}&clientId=",
@@ -95,7 +141,13 @@ public sealed class IncidentOriginValidator(HelpdeskDbContext db, IServicePrinci
         if (link.Url.Length != prefix.Length + 36 || !link.Url.StartsWith(prefix, StringComparison.Ordinal) ||
             !Guid.TryParseExact(link.Url.AsSpan(prefix.Length), "D", out var id) || id == Guid.Empty)
             return false;
-        return link.Kind != "sensor" || Guid.TryParseExact(context.Definition?.Id, "D", out var sensorId) && sensorId == id;
+        var expected = link.Kind switch
+        {
+            "sensor" => context.Definition?.Id,
+            "monitoring-occurrence" => context.AlertSource?.OccurrenceId,
+            _ => context.AlertSource?.ClientId
+        };
+        return expected == id.ToString("D") || context.AlertSource is null && link.Kind != "sensor";
     }
 
     private static string? Get(JsonElement element, string key) => element.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;

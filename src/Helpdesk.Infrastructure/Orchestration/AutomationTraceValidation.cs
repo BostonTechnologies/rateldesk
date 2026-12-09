@@ -55,11 +55,14 @@ public static class AutomationTraceValidation
     private static bool ValidSource(AutomationIncidentContext value)
     {
         if (value.SchemaVersion == AutomationTraceContract.ContextVersion)
-            return value.Monitoring is null && value.Sensor is null &&
+            return value.Monitoring is null && value.Sensor is null && value.AlertSource is null &&
                 value.SourceKind is "job" or "request" or "script" or "alert" or "monitoring" or "generic";
         if (value.SchemaVersion != AutomationTraceContract.AlertContextVersion || value.Origin is not null ||
             value.NativeRequestId is not null || value.ExecutionId is not null || value.JobExecution is not null ||
             value.Totals is not null || value.Targets is not { Count: 0 } || value.OmittedTargets != 0)
+            return false;
+        if (value.AlertSource is { } alert && (!GuidId(alert.OccurrenceId) ||
+            alert.ClientId is not null && (value.Monitoring is null || !GuidId(alert.ClientId))))
             return false;
         return value.SourceKind switch
         {

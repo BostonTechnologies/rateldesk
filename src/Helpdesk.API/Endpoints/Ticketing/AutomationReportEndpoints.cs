@@ -25,10 +25,14 @@ public static class AutomationReportEndpoints
             var staff = ticket is Request ? access.CanManageRequest(org) || access.HasPermission(HelpdeskPermissions.RequestRead, org) :
                 ticket is Incident && (access.CanManageIncident(org) || access.HasPermission(HelpdeskPermissions.IncidentRead, org));
             if (!staff) return Results.Forbid();
-            var incidentIds = relations.Visible(access, org).OfType<Incident>().Select(x => x.Id);
+            var visible = relations.Visible(access, org);
+            var incidentIds = visible.OfType<Incident>().Select(x => x.Id);
+            var canReadRequest = access.CanManageRequest(org) || access.HasPermission(HelpdeskPermissions.RequestRead, org);
+            var requestIds = visible.OfType<Request>().Select(x => x.Id);
             var reports = await (from report in db.Set<AutomationIncidentReportRecord>().AsNoTracking()
                                  join incident in db.Incidents.AsNoTracking() on report.IncidentId equals incident.Id
                                  where (report.IncidentId == ticket.Id || report.SourceRequestId == ticket.Id) && incidentIds.Contains(incident.Id)
+                                 where report.SourceRequestId == null || canReadRequest && requestIds.Contains(report.SourceRequestId)
                                  orderby report.CreatedAtUtc descending, report.Id
                                  select new { Report = report, incident.TrackingId }).Take(25).ToArrayAsync(ct);
             return Results.Ok(reports.Select(x => new InternalIncidentReportDto(x.Report.IncidentId, x.TrackingId, x.Report.SourceRequestId,

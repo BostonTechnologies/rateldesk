@@ -2,7 +2,23 @@
 @using Helpdesk.Shared.DTOs.Orchestration
 @inject IHttpClientFactory HttpClientFactory
 
-@if (loading)
+@if (InMessages)
+{
+    @if (reports.Count > 0)
+    {
+        <section class="automation-reports mt-2" aria-label="Staff automation details">
+            <MudExpansionPanels Dense="true" Elevation="0">
+                <MudExpansionPanel Text="Staff automation report and source links">
+                    @foreach (var report in reports)
+                    {
+                        <div class="automation-report-body">@((MarkupString)report.Html)</div>
+                    }
+                </MudExpansionPanel>
+            </MudExpansionPanels>
+        </section>
+    }
+}
+else if (loading)
 {
     <MudText Typo="Typo.caption" role="status">Loading automation reports…</MudText>
 }
@@ -26,7 +42,7 @@ else
         @foreach (var report in reports)
         {
             <MudExpansionPanels Dense="true" Elevation="0">
-                <MudExpansionPanel Text="@($"{report.IncidentReference} · execution report")" Expanded="true">
+                <MudExpansionPanel Text="@($"{report.IncidentReference} · automation report")" Expanded="true">
                     <div class="automation-report-body">@((MarkupString)report.Html)</div>
                 </MudExpansionPanel>
             </MudExpansionPanels>
@@ -35,29 +51,48 @@ else
 }
 @code {
     [Parameter] public string TicketId { get; set; } = string.Empty;
+    [Parameter] public bool InMessages { get; set; }
+    [Parameter] public Task<IReadOnlyList<InternalIncidentReportDto>>? ReportsTask { get; set; }
+    [Parameter] public EventCallback RetryReports { get; set; }
     private string? loaded;
+    private Task<IReadOnlyList<InternalIncidentReportDto>>? loadedTask;
     private bool unavailable, denied, loading;
-    private Task RetryAsync() { loaded = null; return OnParametersSetAsync(); }
+    private Task RetryAsync() => RetryReports.HasDelegate ? RetryReports.InvokeAsync() : LoadAsync();
     private IReadOnlyList<InternalIncidentReportDto> reports = [];
-    protected override async Task OnParametersSetAsync()
+    protected override Task OnParametersSetAsync() =>
+        loaded == TicketId && ReferenceEquals(loadedTask, ReportsTask) ? Task.CompletedTask : LoadAsync();
+
+    internal static async Task<IReadOnlyList<InternalIncidentReportDto>> FetchAsync(IHttpClientFactory factory, string id,
+        CancellationToken cancellationToken = default)
     {
-        if (loaded == TicketId) return;
+        using var client = factory.CreateClient("HelpdeskApi");
+        return await client.GetFromJsonAsync<InternalIncidentReportDto[]>(
+            "api/v1/tickets/" + Uri.EscapeDataString(id) + "/automation-reports", cancellationToken) ?? [];
+    }
+
+    private async Task LoadAsync()
+    {
         loaded = TicketId; reports = []; unavailable = false; denied = false; loading = true;
+        loadedTask = ReportsTask;
         var current = TicketId;
+        var request = loadedTask;
         try
         {
-            var result = await HttpClientFactory.CreateClient("HelpdeskApi").GetFromJsonAsync<List<InternalIncidentReportDto>>(
-                "api/v1/tickets/" + Uri.EscapeDataString(current) + "/automation-reports");
-            if (current == TicketId) reports = result ?? [];
+            var result = await (request ?? FetchAsync(HttpClientFactory, current));
+            if (current == TicketId && ReferenceEquals(request, loadedTask)) reports = result;
         }
         catch (HttpRequestException error)
         {
-            if (current == TicketId)
+            if (current == TicketId && ReferenceEquals(request, loadedTask))
             {
                 denied = error.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound;
                 unavailable = !denied;
             }
         }
-        finally { if (current == TicketId) loading = false; }
+        catch (Exception error) when (error is System.Text.Json.JsonException or NotSupportedException or OperationCanceledException)
+        {
+            if (current == TicketId && ReferenceEquals(request, loadedTask)) unavailable = true;
+        }
+        finally { if (current == TicketId && ReferenceEquals(request, loadedTask)) loading = false; }
     }
 }

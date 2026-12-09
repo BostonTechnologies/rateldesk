@@ -1,4 +1,5 @@
 @using Helpdesk.Shared.DTOs.Attachment
+@using Helpdesk.Shared.DTOs.Orchestration
 @using Helpdesk.Shared.DTOs.Worklog
 @using Helpdesk.Shared.Enums
 @implements IDisposable
@@ -33,6 +34,11 @@
                 case "messages":
                     @if (MessagesContent is not null) { @MessagesContent }
                     else { <TicketMessages TicketId="@TicketId" TicketType="@TicketType" /> }
+                    @if (IsIncidentType && CanViewAutomationReports)
+                    {
+                        <AutomationReports TicketId="@TicketId" InMessages="true" ReportsTask="GetAutomationReports()"
+                                           RetryReports="RefreshAutomationReports" />
+                    }
                     break;
                 case "timeline":
                     <TicketTimeline ReadOnly="@(!CanContribute)" TicketId="@TicketId" TicketType="@TicketType"
@@ -52,7 +58,8 @@
                     <TicketRelations ReadOnly="@(!CanManage)" TicketId="@TicketId" TicketType="@TicketType" OnRelationsLoaded="@(items => OnRelationsLoaded(panelVersion, items))" />
                     break;
                 case "automation":
-                    <AutomationReports TicketId="@TicketId" />
+                    <AutomationReports TicketId="@TicketId" ReportsTask="GetAutomationReports()"
+                                       RetryReports="RefreshAutomationReports" />
                     break;
             }
         </div>
@@ -101,6 +108,7 @@
     private long scopeVersion;
     private bool restoreSelection;
     private CancellationTokenSource cancellation = new();
+    private Task<IReadOnlyList<InternalIncidentReportDto>>? automationReports;
     private bool IsIncidentType => string.Equals(TicketType, "incidents", StringComparison.OrdinalIgnoreCase);
     private string TabId(string id) => $"{instanceId}-{id}";
     private string PanelId(string id) => $"{instanceId}-{id}-panel";
@@ -110,10 +118,12 @@
 
     protected override async Task OnParametersSetAsync()
     {
+        if (!CanViewAutomationReports) automationReports = null;
         var nextScope = $"{TicketType}:{TicketId}:{OrganizationId}";
         if (nextScope != scope)
         {
             cancellation.Cancel(); cancellation.Dispose(); cancellation = new();
+            automationReports = null;
             scope = nextScope;
             scopeVersion++;
             activeTab = "messages";
@@ -126,6 +136,11 @@
         visited.RemoveWhere(id => !AvailableTabs.Any(x => x.Id == id));
         visited.Add(activeTab);
     }
+
+    private Task<IReadOnlyList<InternalIncidentReportDto>> GetAutomationReports()
+        => automationReports ??= AutomationReports.FetchAsync(HttpClientFactory, TicketId, cancellation.Token);
+
+    private void RefreshAutomationReports() => automationReports = null;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {

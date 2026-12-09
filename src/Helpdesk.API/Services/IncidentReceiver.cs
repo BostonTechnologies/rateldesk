@@ -79,11 +79,12 @@ public sealed class IncidentReceiver(HelpdeskDbContext db, IIncidentReceiverAuth
             if (trace.Presentation.Mode == "template" && await authorization.ResolveAsync(principal, sourceId,
                     IncidentReceiverOperation.ReadPresentation, ct) is null)
                 return IncidentReceiverContract.Problem(403, "incident-template-access-denied");
-            var originCheck = await (origins ?? throw new InvalidOperationException("Origin validation is unavailable.")).ValidateAsync(principal, approved, trace.Context, ct);
+            var validator = origins ?? throw new InvalidOperationException("Origin validation is unavailable.");
+            var originCheck = await validator.ValidateAsync(principal, approved, trace.Context, ct);
             if (originCheck.Error is not null) return originCheck.Error;
             originRequest = originCheck.Request;
             try { report = await (presentations ?? throw new InvalidOperationException("Presentation rendering is unavailable."))
-                .RenderAsync(approved.Organization.Id, new(trace.Presentation, trace.Context), ct); }
+                .RenderAsync(approved.Organization.Id, new(trace.Presentation, await validator.ForPresentationAsync(trace.Context, ct)), ct, validatedLinks: true); }
             catch (Exception error) when (error is ArgumentException or Helpdesk.Application.Services.EmailTemplates.TemplateRenderException)
             { return IncidentReceiverContract.Problem(422, "incident-presentation-rejected"); }
         }
@@ -101,13 +102,15 @@ public sealed class IncidentReceiver(HelpdeskDbContext db, IIncidentReceiverAuth
         var categories = IncidentReceiverContract.Categories(dto.CategoryIds);
         var cc = IncidentReceiverContract.Cc(dto.CcRecipients);
         cc.Remove(approved.Customer.Email.Trim().ToLowerInvariant());
-        // A queued incident can be visible to an operator who has no access to the source request.
-        // Keep presentation fields derived from that request in the separately authorized report.
-        var subject = groupId == null ? report?.Subject ?? dto.Title : $"Automation {trace!.Context.SourceOutcome}";
-        var created = await sender.Send(new CreateIncidentCommand(subject,
+        var created = await sender.Send(new CreateIncidentCommand(report?.Subject ?? dto.Title,
             report?.Summary ?? converter.Convert(sanitizer.Sanitize(dto.Description)), dto.Priority, approved.Customer.Id, approved.Organization.Id,
             dto.LinkedAssetIds, dto.Attachments, IncidentReceiverContract.DueDateUtc(dto.DueDate), dto.Impact,
-            approved.Customer.Email, cc, dto.AssignedToId) { SuppressUnassignedSupportNotification = groupId != null }, ct);
+            approved.Customer.Email, cc, dto.AssignedToId)
+        {
+            SuppressUnassignedSupportNotification = groupId != null,
+            OriginalMessageHtml = report?.PrimaryHtml,
+            OriginalMessageText = report?.Summary
+        }, ct);
         if (groupId != null)
             await TicketQueueAssignment.StageAsync(db, created, groupId, created.AssignedToId,
                 $"source:{approved.Source.SourceNamespaceId:D}", null, time.GetUtcNow().UtcDateTime, ct);
