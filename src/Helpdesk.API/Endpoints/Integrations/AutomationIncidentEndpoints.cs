@@ -34,16 +34,16 @@ public static class AutomationIncidentEndpoints
             return await IncidentReceiver.ExecuteCreateAsync(http.RequestServices, http.User, source, key, dto, http, ct, body);
         });
         group.MapGet("/incident-templates", async (HttpContext http, IIncidentReceiverAuthorization authorization,
-            InternalIncidentTemplateService templates, string? contextVersion, CancellationToken ct) =>
+            InternalIncidentTemplateService templates, string? contextVersion, bool? primaryMessage, CancellationToken ct) =>
         {
             IncidentReceiverContract.TrySource(http.Request.Headers, out var source);
             var approved = await authorization.ResolveAsync(http.User, source, IncidentReceiverOperation.ReadPresentation, ct);
             return approved is null ? IncidentReceiverContract.Problem(403, "incident-template-access-denied") :
                 Results.Ok(await templates.CatalogueAsync(approved.Organization.Id, ct,
-                    typedAlerts: contextVersion == AutomationTraceContract.AlertContextVersion));
+                    typedAlerts: contextVersion == AutomationTraceContract.AlertContextVersion, primaryMessage: primaryMessage == true));
         });
         group.MapPost("/incident-templates/preview", async (HttpContext http, IIncidentReceiverAuthorization authorization,
-            InternalIncidentTemplateService templates, CancellationToken ct) =>
+            InternalIncidentTemplateService templates, IncidentOriginValidator origins, CancellationToken ct) =>
         {
             IncidentReceiverContract.TrySource(http.Request.Headers, out var source);
             var body = await ReadAsync<IncidentTemplatePreviewRequest>(http.Request, ct);
@@ -52,7 +52,11 @@ public static class AutomationIncidentEndpoints
             if (approved is null) return IncidentReceiverContract.Problem(403, "incident-template-access-denied");
             if (body is null || body.Context?.Origin is { } origin && origin.Organization.Id != approved.Organization.Id)
                 return IncidentReceiverContract.Problem(400, "invalid-presentation-context");
-            try { return Results.Ok(await templates.RenderAsync(approved.Organization.Id, body, ct)); }
+            if (!AutomationTraceValidation.Context(body.Context) || !AutomationTraceValidation.Presentation(body.Presentation))
+                return IncidentReceiverContract.Problem(422, "incident-presentation-rejected");
+            if (await origins.ValidatePreviewLinksAsync(http.User, approved, body, ct) is { } linkError) return linkError;
+            var context = await origins.ForPresentationAsync(body.Context, ct);
+            try { return Results.Ok(await templates.RenderAsync(approved.Organization.Id, body with { Context = context }, ct, validatedLinks: true)); }
             catch (Exception error) when (error is ArgumentException or Helpdesk.Application.Services.EmailTemplates.TemplateRenderException)
             { return IncidentReceiverContract.Problem(422, "incident-presentation-rejected"); }
         });

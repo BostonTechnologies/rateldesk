@@ -179,7 +179,7 @@ public sealed class AutomationTraceabilityTests
         var accepted = await first.Content.ReadAsStringAsync();
         Assert.Equal(accepted, await retry.Content.ReadAsStringAsync());
         using var receipt = JsonDocument.Parse(accepted);
-        Assert.Equal("Automation Failed", receipt.RootElement.GetProperty("subject").GetString());
+        Assert.Equal("Request automation — Failed", receipt.RootElement.GetProperty("subject").GetString());
         var incidentId = receipt.RootElement.GetProperty("integrationReceipt").GetProperty("incidentId").GetString();
         var link = $"https://receiver.example.test/incidents/{incidentId}";
 
@@ -458,7 +458,7 @@ public sealed class AutomationTraceabilityTests
         Assert.All((await legacy.Content.ReadFromJsonAsync<IncidentTemplateCatalogueItem[]>())!,
             item => Assert.Equal(AutomationTraceContract.ContextVersion, item.Presentation.SchemaVersion));
         using var catalogue = await PairingBusinessFixture.SendAsync(h, token, HttpMethod.Get,
-            cataloguePath + "?contextVersion=" + AutomationTraceContract.AlertContextVersion);
+            cataloguePath + "?contextVersion=" + AutomationTraceContract.AlertContextVersion + "&primaryMessage=true");
         var templates = (await catalogue.Content.ReadFromJsonAsync<IncidentTemplateCatalogueItem[]>())!;
 
         var baseline = Payload(h);
@@ -474,52 +474,109 @@ public sealed class AutomationTraceabilityTests
         var clientLink = new AutomationLink("monitoring-client", "Open client",
             peer + "/clients?tenantId=17&clientId=05047d69-e6a9-4ce5-b23c-7fc98c632275");
         var sensorLink = new AutomationLink("sensor", "Open sensor", peer + "/sensors?tenantId=17&sensorId=" + sensorId);
-        var monitoring = alert with { SourceKind = "monitoring", Monitoring = new("Test tenant", "File server", "files.example.test",
+        var alertIdentity = new IncidentAlertSource("31496b73-6a3c-4f85-893e-3e51c7e9626b", "05047d69-e6a9-4ce5-b23c-7fc98c632275");
+        var monitoring = alert with { SourceKind = "monitoring", AlertSource = alertIdentity, Monitoring = new("Test tenant", "File server", "files.example.test",
             "Low disk free", "/data", "Disk free space", "Warning", "Firing", 8, "8% free", "Below 10%", "Above 15%",
             observed, observed.AddMinutes(1), new(100_000_000_000, 8_000_000_000, "ext4")), Links = [clientLink, occurrence] };
         var sensor = alert with { SourceKind = "sensor", Sensor = new("Test tenant", "Portal check", "HTTP", "Portal endpoint",
             "Server probe", "Down", "Unexpected status", 3, 3, 60, "Availability check failed", observed, 141, HttpStatus: 503),
-            Definition = new(sensorId, "Portal check"), Links = [sensorLink, occurrence] };
+            Definition = new(sensorId, "Portal check"), AlertSource = alertIdentity with { ClientId = null }, Links = [sensorLink, occurrence] };
+        using var route = await h.AdminAsync(HttpMethod.Put,
+            $"/api/v1/integrations/netratel/sources/{client.MappingId:D}/queues",
+            new { expectedRevision = 1, supportGroupIds = new[] { "support-group" } });
+        Assert.Equal(HttpStatusCode.OK, route.StatusCode);
 
-        foreach (var (id, context, heading, marker) in new[]
+        var old = Assert.Single(templates, item => item.Id == AutomationTraceContract.MonitoringReportTemplate && item.Presentation.Revision == "1");
+        using var oldPreview = await PairingBusinessFixture.SendAsync(h, token, HttpMethod.Post, cataloguePath + "/preview",
+            new IncidentTemplatePreviewRequest(old.Presentation, monitoring with { AlertSource = null }));
+        Assert.Equal(HttpStatusCode.OK, oldPreview.StatusCode);
+        Assert.Equal("Infrastructure monitoring alert", (await oldPreview.Content.ReadFromJsonAsync<IncidentTemplatePreview>())!.Subject);
+
+        var cases = new[]
         {
-            (AutomationTraceContract.MonitoringReportTemplate, monitoring, "Infrastructure monitoring alert", "8% free"),
-            (AutomationTraceContract.SensorReportTemplate, sensor, "Synthetic sensor alert", "Unexpected status"),
-            (AutomationTraceContract.ExecutionReportTemplate, baseline.Context, "Execution failure report", "5 of 5 targets failed")
-        })
+            (Key: "disk", Id: AutomationTraceContract.MonitoringReportTemplate, Context: monitoring, Heading: "Infrastructure monitoring alert",
+                Marker: "8% free", Title: "Warning · files.example.test · Disk /data · 92% used", Queue: (string?)"support-group"),
+            ("http", AutomationTraceContract.SensorReportTemplate, sensor, "Synthetic sensor alert",
+                "Unexpected status", "Portal check · HTTP · HTTP 503", (string?)null),
+            ("request", AutomationTraceContract.ExecutionReportTemplate, baseline.Context, "Execution failure report",
+                "5 of 5 targets failed", "Request automation — Failed", (string?)null),
+            ("cpu", AutomationTraceContract.MonitoringReportTemplate,
+                monitoring with { Monitoring = monitoring.Monitoring! with { Resource = "cpu", Metric = "CpuUsagePercent", DisplayValue = null,
+                    MeasuredValue = 96, BreachCondition = "CPU above 90% for 60 s", Disk = null } }, "Infrastructure monitoring alert",
+                "CPU above 90% for 60 s", "Warning · files.example.test · CPU · 96%", (string?)null),
+            ("service", AutomationTraceContract.MonitoringReportTemplate,
+                monitoring with { Monitoring = monitoring.Monitoring! with { Resource = "service:PostgreSQL", Metric = "ServiceExpectedState",
+                    DisplayValue = "Stopped", MeasuredValue = null, Severity = "Critical", Disk = null } }, "Infrastructure monitoring alert",
+                "Stopped", "Critical · files.example.test · PostgreSQL · Stopped", (string?)null),
+            ("availability", AutomationTraceContract.MonitoringReportTemplate,
+                monitoring with { Monitoring = monitoring.Monitoring! with { Client = "Monitored clients", Hostname = null, Resource = "Fleet",
+                    Metric = "ClientAvailability", DisplayValue = "3 clients offline", MeasuredValue = 3, Disk = null },
+                    AlertSource = alertIdentity with { ClientId = null }, Links = [occurrence] }, "Infrastructure monitoring alert",
+                "3 clients offline", "Warning · Monitored clients · Client availability · 3 clients offline", (string?)null),
+            ("tcp", AutomationTraceContract.SensorReportTemplate, Probe("TCP", "ConnectionRefused"),
+                "Synthetic sensor alert", "ConnectionRefused", "Portal check · TCP · Connection refused", (string?)null),
+            ("dns", AutomationTraceContract.SensorReportTemplate, Probe("DNS", "NameNotFound", dns: 0),
+                "Synthetic sensor alert", "DNS answers", "Portal check · DNS · DNS name not found", (string?)null),
+            ("icmp", AutomationTraceContract.SensorReportTemplate, Probe("ICMP", "TimedOut"),
+                "Synthetic sensor alert", "TimedOut", "Portal check · ICMP · Timed out", (string?)null),
+            ("tls", AutomationTraceContract.SensorReportTemplate, Probe("TLS", "CertificateExpired", expires: observed.AddDays(-1)),
+                "Synthetic sensor alert", "Certificate expires", "Portal check · TLS · Certificate expired", (string?)null),
+            ("job", AutomationTraceContract.ExecutionReportTemplate, Execution("job", "Nightly maintenance"),
+                "Execution failure report", "5 of 5 targets failed", "Nightly maintenance — Failed", (string?)null),
+            ("script", AutomationTraceContract.ExecutionReportTemplate, Execution("script", "Inventory task"),
+                "Execution failure report", "5 of 5 targets failed", "Inventory task — Failed", (string?)null)
+        };
+        foreach (var (key, id, context, heading, marker, title, queue) in cases)
         {
-            var reference = Assert.Single(templates, item => item.Id == id).Presentation;
+            var reference = Current(id);
             using var preview = await PairingBusinessFixture.SendAsync(h, token, HttpMethod.Post,
                 cataloguePath + "/preview", new IncidentTemplatePreviewRequest(reference, context));
             Assert.Equal(HttpStatusCode.OK, preview.StatusCode);
             var rendered = (await preview.Content.ReadFromJsonAsync<IncidentTemplatePreview>())!;
             Assert.Contains(heading, rendered.Html);
             Assert.Contains(marker, rendered.PlainText);
+            Assert.Equal(title, rendered.Subject);
+            Assert.DoesNotContain("Source outcome: Failed", rendered.Summary);
             if (context.Monitoring?.Disk is not null)
             {
                 const string capacity = "7.45 GiB free / 93.13 GiB total. 8% free / 92% used.";
                 Assert.Contains(capacity, rendered.Html);
                 Assert.Contains(capacity, rendered.PlainText);
             }
-            Assert.DoesNotContain(marker, rendered.Subject);
             if (context.Totals is null) Assert.DoesNotContain("List requested directory", rendered.Html);
             foreach (var link in context.Links) Assert.Contains(link.Label, rendered.Html);
+            Assert.All(rendered.StaffLinks!, link => Assert.DoesNotContain(link.Url, rendered.PrimaryHtml));
 
             var body = baseline with { Presentation = reference, Context = context };
-            using var created = await SendAsync(h, token, id, body);
+            using var created = await DeliverAsync(key, body, queue);
             Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-            using var replay = await SendAsync(h, token, id, body);
+            using var receipt = JsonDocument.Parse(await created.Content.ReadAsStringAsync());
+            var incidentId = receipt.RootElement.GetProperty("integrationReceipt").GetProperty("incidentId").GetString();
+            using var replay = await DeliverAsync(key, body, queue);
             Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
             Assert.Equal(await created.Content.ReadAsStringAsync(), await replay.Content.ReadAsStringAsync());
+            using var peek = await h.AdminAsync(HttpMethod.Get, $"/api/v1/incidents/{incidentId}/peek");
+            Assert.Equal(HttpStatusCode.OK, peek.StatusCode);
+            using var message = JsonDocument.Parse(await peek.Content.ReadAsStringAsync());
+            Assert.Equal(rendered.Summary, message.RootElement.GetProperty("text").GetString());
             await h.EditAsync(async db =>
             {
+                var incident = await db.Incidents.SingleAsync(entry => entry.Id == incidentId);
+                Assert.Equal(h.OrganizationId, incident.OrganizationId);
+                Assert.Equal(queue, incident.AssignedSupportGroupId);
+                Assert.Equal(rendered.Subject, incident.Title);
+                Assert.Equal(rendered.Summary, incident.Description);
+                Assert.Equal(rendered.Summary, incident.OriginalEmailText);
+                Assert.Equal(rendered.PrimaryHtml, incident.OriginalEmailHtml);
+                Assert.DoesNotContain("No such file", incident.Description);
+                Assert.DoesNotContain("REQ-DEMO-001", incident.Title);
                 var reports = await db.Set<AutomationIncidentReportRecord>().AsNoTracking().ToListAsync();
                 var report = Assert.Single(reports, entry => entry.Html == rendered.Html);
                 Assert.Equal(rendered.PlainText, report.PlainText);
             });
         }
 
-        var monitoringPresentation = Assert.Single(templates, item => item.Id == AutomationTraceContract.MonitoringReportTemplate).Presentation;
+        var monitoringPresentation = Current(AutomationTraceContract.MonitoringReportTemplate);
         foreach (var (disk, expected) in new (IncidentDiskEvidence?, string?)[]
         {
             (new(4UL << 20, 0, "ext4"), "0 MiB free / 4 MiB total. 0% free / 100% used."),
@@ -550,13 +607,14 @@ public sealed class AutomationTraceabilityTests
             cataloguePath + "/preview", new IncidentTemplatePreviewRequest(monitoringPresentation, invalidDisk));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, invalid.StatusCode);
 
-        var sensorPresentation = Assert.Single(templates, item => item.Id == AutomationTraceContract.SensorReportTemplate).Presentation;
+        var sensorPresentation = Current(AutomationTraceContract.SensorReportTemplate);
         var rejectedLinks = new[]
         {
             sensorLink with { Url = sensorLink.Url.Replace("tenantId=17", "tenantId=18", StringComparison.Ordinal) },
             sensorLink with { Url = sensorLink.Url.Replace(peer, "https://other.example.test", StringComparison.Ordinal) },
             sensorLink with { Url = sensorLink.Url.Replace(sensorId, Guid.NewGuid().ToString("D"), StringComparison.Ordinal) },
             occurrence with { Url = occurrence.Url + "&extra=1" },
+            occurrence with { Url = occurrence.Url.Replace(alertIdentity.OccurrenceId, Guid.NewGuid().ToString("D"), StringComparison.Ordinal) },
             clientLink
         };
         for (var index = 0; index < rejectedLinks.Length; index++)
@@ -568,7 +626,31 @@ public sealed class AutomationTraceabilityTests
             Assert.Equal(HttpStatusCode.Forbidden, rejected.StatusCode);
             Assert.Contains("presentation-link-rejected", await rejected.Content.ReadAsStringAsync());
         }
-        await h.EditAsync(async db => Assert.Equal(3, await db.Set<AutomationIncidentReportRecord>().CountAsync()));
+        await h.EditAsync(async db => Assert.Equal(cases.Length, await db.Set<AutomationIncidentReportRecord>().CountAsync()));
+
+        AutomationIncidentContext Probe(string protocol, string status, int? dns = null, DateTimeOffset? expires = null)
+            => sensor with { Sensor = sensor.Sensor! with { Protocol = protocol, TargetLabel = protocol + " endpoint",
+                Status = status, HttpStatus = null, DnsAnswers = dns, CertificateExpiresAtUtc = expires } };
+
+        AutomationIncidentContext Execution(string kind, string name) => baseline.Context with
+        {
+            SourceKind = kind, Origin = null, NativeRequestId = null, Links = [],
+            Definition = new("67", name)
+        };
+
+        IncidentPresentationReference Current(string id) => templates.Where(item => item.Id == id)
+            .MaxBy(item => int.Parse(item.Presentation.Revision, global::System.Globalization.CultureInfo.InvariantCulture))!.Presentation;
+
+        async Task<HttpResponseMessage> DeliverAsync(string key, AutomationIncidentCreate body, string? queue)
+        {
+            if (queue is null) return await SendAsync(h, token, key, body);
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/integrations/netratel/queued-incidents")
+            {
+                Content = JsonContent.Create(new IncidentQueueContract.Create(IncidentQueueContract.Version, queue, body))
+            };
+            h.Authorize(request, key, credential: token);
+            return await h.Client.SendAsync(request);
+        }
     }
 
     [Fact]

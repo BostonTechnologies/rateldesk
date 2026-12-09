@@ -11,6 +11,7 @@ public static class AutomationTraceContract
     public const string MonitoringReportTemplate = "system-monitoring-report";
     public const string SensorReportTemplate = "system-sensor-report";
     public const string ExecutionReportTemplate = "system-execution-report";
+    public const string ActionableAlertRevision = "2";
     public const string IncidentVersion = "rateldesk.incident-create.v2";
     public const string PresentationVersion = "rateldesk.incident-presentation.v1";
     public const int MaximumContextBytes = 65_536;
@@ -61,7 +62,12 @@ public sealed record AutomationIncidentContext(string SchemaVersion, string Sour
     public IncidentMonitoringEvidence? Monitoring { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IncidentSensorEvidence? Sensor { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IncidentAlertSource? AlertSource { get; init; }
 }
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record IncidentAlertSource(string OccurrenceId, string? ClientId);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record IncidentMonitoringEvidence(string? Tenant, string Client, string? Hostname, string Rule,
@@ -100,7 +106,11 @@ public sealed record IncidentTemplateCatalogueItem(string Id, string Name, strin
 public sealed record IncidentTemplatePreviewRequest(IncidentPresentationReference Presentation,
     AutomationIncidentContext Context);
 public sealed record IncidentTemplatePreview(string Subject, string Summary, string Html, string PlainText,
-    IncidentPresentationReference Presentation);
+    IncidentPresentationReference Presentation)
+{
+    public string? PrimaryHtml { get; init; }
+    public IReadOnlyList<AutomationLink>? StaffLinks { get; init; }
+}
 public sealed record IncidentOriginRelationEvidence(string Status, string? RelationId,
     string? SourceRequestId, string? SourceAttemptId);
 public sealed record AutomationIncidentReceipt(string ContractVersion, string ReceiverInstanceId,

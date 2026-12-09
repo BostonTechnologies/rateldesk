@@ -33,6 +33,10 @@
                 case "messages":
                     @if (MessagesContent is not null) { @MessagesContent }
                     else { <TicketMessages TicketId="@TicketId" TicketType="@TicketType" /> }
+                    @if (IsIncidentType && CanViewAutomationReports)
+                    {
+                        <AutomationReports TicketId="@TicketId" InMessages="true" />
+                    }
                     break;
                 case "timeline":
                     <TicketTimeline ReadOnly="@(!CanContribute)" TicketId="@TicketId" TicketType="@TicketType"

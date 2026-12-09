@@ -2,7 +2,23 @@
 @using Helpdesk.Shared.DTOs.Orchestration
 @inject IHttpClientFactory HttpClientFactory
 
-@if (loading)
+@if (InMessages)
+{
+    @if (reports.Count > 0)
+    {
+        <section class="automation-reports mt-2" aria-label="Staff automation details">
+            <MudExpansionPanels Dense="true" Elevation="0">
+                <MudExpansionPanel Text="Staff automation report and source links">
+                    @foreach (var report in reports)
+                    {
+                        <div class="automation-report-body">@((MarkupString)report.Html)</div>
+                    }
+                </MudExpansionPanel>
+            </MudExpansionPanels>
+        </section>
+    }
+}
+else if (loading)
 {
     <MudText Typo="Typo.caption" role="status">Loading automation reports…</MudText>
 }
@@ -26,7 +42,7 @@ else
         @foreach (var report in reports)
         {
             <MudExpansionPanels Dense="true" Elevation="0">
-                <MudExpansionPanel Text="@($"{report.IncidentReference} · execution report")" Expanded="true">
+                <MudExpansionPanel Text="@($"{report.IncidentReference} · automation report")" Expanded="true">
                     <div class="automation-report-body">@((MarkupString)report.Html)</div>
                 </MudExpansionPanel>
             </MudExpansionPanels>
@@ -35,6 +51,7 @@ else
 }
 @code {
     [Parameter] public string TicketId { get; set; } = string.Empty;
+    [Parameter] public bool InMessages { get; set; }
     private string? loaded;
     private bool unavailable, denied, loading;
     private Task RetryAsync() { loaded = null; return OnParametersSetAsync(); }

@@ -11,6 +11,7 @@ using Helpdesk.Application.Sla;
 using Helpdesk.Application.Services.Notifications;
 using Helpdesk.Application.Services.SupportNotifications;
 using Helpdesk.Application.WorkLogs;
+using Helpdesk.Infrastructure.EmailTemplates;
 using Helpdesk.Infrastructure.Persistence;
 using Helpdesk.Infrastructure.Storage;
 using Helpdesk.Infrastructure.Ticketing;
@@ -1147,6 +1148,7 @@ public static class IncidentEndpoints
         group.MapGet("/{id}/peek", async (
             string id,
             [FromServices] IRepository<Incident> repo,
+            [FromServices] HelpdeskDbContext db,
             [FromServices] ICurrentUserAccessService accessService,
             [FromServices] IImageLinkSigner imageLinkSigner,
             [FromServices] IOptions<StorageOptions> storageOptions,
@@ -1174,7 +1176,9 @@ public static class IncidentEndpoints
             if (string.IsNullOrWhiteSpace(safeHtml) && !string.IsNullOrWhiteSpace(text))
                 safeHtml = $"<pre style=\"white-space:pre-wrap\">{WebUtility.HtmlEncode(text)}</pre>";
 
-            safeHtml = TicketMessageLinkifier.LinkifyPlainUrls(safeHtml);
+            var generatedMessage = inc.OriginalEmailHtml is not null && await db.Set<AutomationIncidentReportRecord>()
+                .AnyAsync(report => report.IncidentId == inc.Id, cancellationToken);
+            if (!generatedMessage) safeHtml = TicketMessageLinkifier.LinkifyPlainUrls(safeHtml);
 
             return Results.Ok(new IncidentPeekDto(
                 inc.Id, inc.Title, inc.EmailFrom, inc.EmailReceivedUtc, safeHtml,

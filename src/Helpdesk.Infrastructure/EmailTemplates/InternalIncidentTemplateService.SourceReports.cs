@@ -63,7 +63,11 @@ public sealed partial class InternalIncidentTemplateService
     private sealed record SourceReport(string Id, string Name, string[] Sources, string Schema, string Subject, string Html)
     {
         public IncidentPresentationReference Presentation => Reference(Id, 1, Subject, Html, "", Sources, schema: Schema);
+        public IncidentPresentationReference ActionablePresentation =>
+            Reference(Id, 2, AlertSubject, Html, "", Sources, schema: Schema);
     }
+
+    private const string AlertSubject = "{{AlertHeadline}}";
 
     private static readonly SourceReport[] SourceReports =
     [
