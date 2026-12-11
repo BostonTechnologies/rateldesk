@@ -392,9 +392,8 @@ for (const theme of ['light', 'dark']) {
     await expect(organization).toHaveValue(/Zulu Partner/);
     await organization.press('Tab');
     const customer = dialog.getByRole('combobox', { name: /^User the ticket is for\*?$/ });
-    // Tab focuses the next picker, whose asynchronous focus handler opens its
-    // directory. Dismiss that current menu after it has finished opening.
     await expect(customer).toBeFocused();
+    await customer.press('ArrowDown');
     await expect(customer).toHaveAttribute('aria-expanded', 'true');
     await expect(page.getByRole('option', { name: /^Alpha customer/ })).toHaveCount(20);
     await noError(page);
@@ -489,10 +488,10 @@ for (const type of ['Standard', 'Normal', 'Emergency']) test(`guided ${type} cha
   const implementor = dialog.getByRole('button', { name: /^Choose implementor:/ });
   await implementor.click(); await search(page).fill('late@');
   await page.getByRole('option', { name: /Zulu/ }).click();
-  await dialog.getByRole('textbox', { name: 'Start date (UTC)', exact: true }).fill('2030-11-01');
-  await dialog.getByRole('textbox', { name: 'Start time (UTC)', exact: true }).fill('10:00');
-  await dialog.getByRole('textbox', { name: 'End date (UTC)', exact: true }).fill('2030-11-01');
-  await dialog.getByRole('textbox', { name: 'End time (UTC)', exact: true }).fill('11:00');
+  await dialog.getByLabel('Start date (UTC)', { exact: true }).fill('2030-11-01');
+  await dialog.getByLabel('Start time (UTC)', { exact: true }).fill('10:00');
+  await dialog.getByLabel('End date (UTC)', { exact: true }).fill('2030-11-01');
+  await dialog.getByLabel('End time (UTC)', { exact: true }).fill('11:00');
   await dialog.getByRole('button', { name: /^4\. Review/ }).click();
   await expect(dialog).toContainText('Incomplete plan · optional for saving this draft');
   await dialog.getByRole('button', { name: /^2\. Plan/ }).click();
