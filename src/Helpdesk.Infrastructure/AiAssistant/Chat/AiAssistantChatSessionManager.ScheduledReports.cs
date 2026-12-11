@@ -60,10 +60,10 @@ public sealed partial class AiAssistantChatSessionManager
         return report.Recurring || report.DueAtUtc?.ToUnixTimeSeconds() == fireAt / 1000 ? report : null;
     }
 
-    private bool CompleteBackgroundReport(HelpdeskDbContext db, AiAssistantChatConversation conversation,
+    private ChatTurnCompletion? CompleteBackgroundReport(HelpdeskDbContext db, AiAssistantChatConversation conversation,
         Owner owner, NetclawOutput output, ChatScheduledBinding binding)
     {
-        if (output.TurnOrdinal is not { } ordinal || ordinal <= owner.LastCompletedTurn) return false;
+        if (output.TurnOrdinal is not { } ordinal || ordinal <= owner.LastCompletedTurn) return null;
         var parent = binding.Parent;
         var matched = MatchScheduledReport(parent, output, binding.ParentStartedAtUtc, out var fireAt)!;
         var terminal = output.Complete(parent.OperatorMessageId, parent.ObservationExpiresAtUtc);
@@ -91,7 +91,7 @@ public sealed partial class AiAssistantChatSessionManager
             conversation.State = ChatState.Idle;
             owner.Retired = true;
         }
-        return true;
+        return terminal;
     }
 
     private static ChatTurnCompletion CompleteScheduledWork(Owner owner, ChatTurnCompletion completion,
