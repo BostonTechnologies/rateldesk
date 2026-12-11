@@ -11,6 +11,8 @@ namespace Helpdesk.Tests.Mcp;
 
 public sealed class HelpdeskToolsMutationTests
 {
+    private const string RequestUuid = "01945c21-698e-77eb-90ae-88368f2279f0";
+
     [Theory]
     [InlineData("\"2\"")]
     [InlineData("2")]
@@ -100,7 +102,7 @@ public sealed class HelpdeskToolsMutationTests
 
     [Theory]
     [InlineData("helpdesk_incidents", "state", "{\"incidentId\":\"INC-123\",\"newState\":\"Resolved\"}")]
-    [InlineData("helpdesk_requests", "assign", "{\"ids\":[\"REQ-123\"],\"assignedToId\":\"user-1\"}")]
+    [InlineData("helpdesk_requests", "assign", "{\"ids\":[\"01945c21-698e-77eb-90ae-88368f2279f0\"],\"assignedToId\":\"user-1\"}")]
     [InlineData("helpdesk_changes", "lifecycle", "{\"changeId\":\"CHG-123\",\"lifecycleState\":\"Submitted\"}")]
     [InlineData("helpdesk_request_tasks", "complete", "{\"taskId\":\"TASK-123\"}")]
     public async Task Unconfirmed_ticket_mutations_never_call_the_api(string toolName, string operation, string json)
@@ -346,7 +348,7 @@ public sealed class HelpdeskToolsMutationTests
     }
 
     [Theory]
-    [InlineData("request", "requestId", "REQ-123")]
+    [InlineData("request", "requestId", RequestUuid)]
     [InlineData("change", "changeId", "CHG-123")]
     public async Task Request_and_change_worklogs_reject_malformed_payloads_with_the_exact_recovery_contract(string ticketType, string idName, string ticketId)
     {
@@ -365,7 +367,7 @@ public sealed class HelpdeskToolsMutationTests
     }
 
     [Theory]
-    [InlineData("request", "requestId", "REQ-123", "/api/v1/requests/REQ-123/worklogs")]
+    [InlineData("request", "requestId", RequestUuid, "/api/v1/requests/" + RequestUuid + "/worklogs")]
     [InlineData("change", "changeId", "CHG-123", "/api/v1/changes/CHG-123/worklogs")]
     public async Task Request_and_change_worklogs_use_the_canonical_internal_worklog_body(string ticketType, string idName, string ticketId, string expectedPath)
     {

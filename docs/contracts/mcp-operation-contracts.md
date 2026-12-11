@@ -7,7 +7,7 @@ credential requirements, authority, identifiers and prerequisites. The API
 resolves live access; discovery does not grant permission. These MCP contracts
 apply to stdio and HTTP transports against the same product version; the
 [CLI guide](../integrations/cli-stdio.md) describes command-line syntax.
-The current catalog revision `2026-11-29.support-group-email-v38` contains 400
+The current catalog revision `2026-12-11.request-identifiers-v39` contains 400
 operations on 37 tools. The retained [inventory delta](mcp-operation-inventory-delta-beta13.json)
 compares the complete [beta.10 source catalog](mcp-operation-catalog-beta10.json)
 with beta.11 at revision `2026-10-25.beta11-contracts-v25`: all 389 prior
@@ -17,6 +17,16 @@ while preserving delivery and rule audit history. The
 [retained beta.8 mapping](mcp-operation-inventory-delta-beta8.json) records the
 earlier operator expansion. These source mappings remain distinct from fresh
 runtime acceptance evidence.
+
+Typed request selectors use the canonical request UUID from the returned `id`
+field. This applies to request details, related resource reads, mutations,
+queue selections and the request filter on task operations. An input shaped
+like a display tracking ID returns `validation_failed` with failure code
+`request_uuid_required` and structured lookup guidance. Call `helpdesk_requests`
+with `operation: "list"`, the tracking ID in `request.query`, and
+`request.view: "all"`. Compare `trackingId` exactly in the authorized results
+before using the matching row's `id`. A missing or inaccessible UUID at the
+request-detail lookup returns the ordinary not-found response.
 
 Self-service creation resolves the requester from an enabled login link or a
 trusted persisted application account and domain identity. Read

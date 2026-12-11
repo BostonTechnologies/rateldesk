@@ -154,10 +154,10 @@ public sealed partial class LiveHistoryFilteringEndpointsTests
     }
 
     [Theory]
-    [InlineData("Incident")]
-    [InlineData("Request")]
-    [InlineData("Change")]
-    public async Task ScopedTicketLists_UnionTenantReadAndOwnTicketsWithoutUnrelatedMembership(string module)
+    [InlineData("Incident", HttpStatusCode.Forbidden)]
+    [InlineData("Request", HttpStatusCode.NotFound)]
+    [InlineData("Change", HttpStatusCode.Forbidden)]
+    public async Task ScopedTicketLists_UnionTenantReadAndOwnTicketsWithoutUnrelatedMembership(string module, HttpStatusCode inaccessibleDetailStatus)
     {
         var profile = ScopedTicketProfile(
             new(module + ".Read", "org-1"),
@@ -178,9 +178,9 @@ public sealed partial class LiveHistoryFilteringEndpointsTests
             Assert.Equal(HttpStatusCode.OK, detail.StatusCode);
         }
         var unrelatedOwn = await harness.Client.GetAsync(route + "/" + module + "-c-own");
-        Assert.Equal(HttpStatusCode.Forbidden, unrelatedOwn.StatusCode);
+        Assert.Equal(inaccessibleDetailStatus, unrelatedOwn.StatusCode);
         var otherCustomer = await harness.Client.GetAsync(route + "/" + module + "-b-peer");
-        Assert.Equal(HttpStatusCode.Forbidden, otherCustomer.StatusCode);
+        Assert.Equal(inaccessibleDetailStatus, otherCustomer.StatusCode);
     }
 
     [Theory]

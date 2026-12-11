@@ -21,6 +21,7 @@ export default defineConfig({
     '**/email-display.spec.ts', '**/ticket-filters.spec.ts', '**/ticket-customer-layout.spec.ts', '**/ticket-details.spec.ts', '**/ticket-details-roles.spec.ts',
     '**/operations-workspace.spec.ts', '**/request-editor.spec.ts', '**/pending-mail.spec.ts', '**/native-zoom.spec.ts', '**/self-service-workspace.spec.ts', '**/self-service-submission.spec.ts',
     '**/admin-directories.spec.ts', '**/premium-cards.spec.ts', '**/team-directory.spec.ts', '**/team-oidc-mode.spec.ts',
+    '**/automation-traceability.spec.ts', '**/integrations-fixture-api.test.mjs',
     '**/owner-review-*.spec.ts'],
   fullyParallel: false,
   forbidOnly: Boolean(process.env.CI),

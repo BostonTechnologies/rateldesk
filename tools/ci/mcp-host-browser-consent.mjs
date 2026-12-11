@@ -70,7 +70,14 @@ try {
       if (await scope.count()) await scope.selectOption('ordinary');
     }
     stage = 'organization selection';
-    await dialog.getByRole('combobox', { name: 'Organization', exact: true }).selectOption(request.organizationId);
+    const organization = dialog.getByRole('combobox', { name: /^Organization\*?$/ });
+    if (await organization.evaluate(element => element instanceof HTMLSelectElement)) {
+      await organization.selectOption(request.organizationId);
+    } else {
+      await organization.fill(request.organizationName);
+      await page.getByRole('option', { name: request.organizationName, exact: true }).click();
+      await expect(dialog.locator('input[type="hidden"][name="organizationId"]')).toHaveValue(request.organizationId);
+    }
     if (request.kind === 'verifier') {
       stage = 'temporary verifier identity';
       await expect(dialog).toContainText('Temporary verification client');

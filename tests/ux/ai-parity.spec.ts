@@ -138,7 +138,15 @@ test(`general chat ${theme} ${width}px starts immediately and names itself on fi
   await expect(input).toBeEnabled();
   await expect(page.getByText('Synthetic first reply.')).toBeVisible();
   await input.fill('Private draft for the first organization');
-  await selectOrganization(page, page.getByRole('combobox', { name: /^Organization\*?$/ }), 'Other synthetic organization');
+  const startingOrganization = new URL(page.url()).searchParams.get('organizationId');
+  expect(['org', 'org-b']).toContain(startingOrganization);
+  const [nextOrganizationId, nextOrganizationName] = startingOrganization === 'org'
+    ? ['org-b', 'Other synthetic organization']
+    : ['org', 'Synthetic organization'];
+  await selectOrganization(page, page.getByRole('combobox', { name: /^Organization\*?$/ }), nextOrganizationName);
+  await expect(page).toHaveURL(url =>
+    url.searchParams.get('organizationId') === nextOrganizationId && !url.searchParams.has('conversationId')
+  );
   await expect(input).toBeEnabled(); await expect(input).toHaveValue('');
   await expect(page.getByText('Private draft for the first organization')).toHaveCount(0);
   const counts = await (await request.get(`${fixture}/fixture/chat-counts`)).json();
@@ -284,6 +292,7 @@ test('multiline organization draft survives navigation, Back, reload and an orga
   await selectOrganization(page, organization, 'Synthetic organization');
   await expect(input).toHaveValue(draft);
   await page.getByRole('button', { name: 'Discard draft', exact: true }).click();
+  await expect(input).toHaveValue('');
   await page.reload();
   await expect(input).toBeEnabled();
   await expect(input).toHaveValue('');
@@ -424,6 +433,7 @@ for (const [module, palette] of [['incidents', 'light'], ['requests', 'dark'], [
     await expect(composer).toBeEnabled();
     await composer.fill('Unsent first line');
     await composer.press('Alt+Enter');
+    await expect(composer).toHaveValue('Unsent first line\n');
     await composer.press('End');
     await composer.pressSequentially('second line');
     const draft = 'Unsent first line\nsecond line';
@@ -462,11 +472,19 @@ test('short portrait keeps pending approval and Stop actions reachable without r
     await expect(action).toBeFocused();
     await expect(action).toBeInViewport();
     await page.screenshot({ path: info.outputPath(`${mode}-action.png`) });
-    await page.getByRole('button', { name: 'Maximise conversation' }).click();
-    await action.focus();
-    await expect(action).toBeInViewport();
+    const maximize = page.getByRole('button', { name: 'Maximise conversation' });
+    await maximize.focus();
+    await expect(maximize).toBeFocused();
+    await maximize.click();
+    const dialog = page.getByRole('dialog', { name: 'Conversation', exact: true });
+    await expect(page.locator('body')).toHaveClass(/chat-conversation-maximised/);
+    const modalAction = dialog.getByRole('button', { name: label, exact: true });
+    await modalAction.focus();
+    await expect(modalAction).toBeFocused();
+    await expect(modalAction).toBeInViewport();
     await page.keyboard.press('Escape');
-    await expect(page.getByRole('button', { name: 'Maximise conversation' })).toBeFocused();
+    await expect(dialog).toBeHidden();
+    await expect(maximize).toBeFocused();
     expect((await (await request.get(`${fixture}/fixture/chat-counts`)).json()).sends).toBe(0);
   }
 });

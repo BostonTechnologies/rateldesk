@@ -39,9 +39,9 @@ jobs:
       - name: Set up repository SDK for owning browser fixtures
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:
-          dotnet-version: '10.0.403'
+          global-json-file: global.json
       - name: Set up Node and native Chromium
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
@@ -62,7 +62,7 @@ jobs:
         run: python3 -m unittest discover -s tools/size-campaign -p 'test_api_rid_acceptance.py'
       - name: Measure every image and execute owning native gates
         run: >-
-          python3 tools/size-campaign/host-final-acceptance.py
+          xvfb-run -a python3 tools/size-campaign/host-final-acceptance.py
           --architecture '${{ matrix.architecture }}' --archives "$GITHUB_WORKSPACE/release-assets"
           --output "$RUNNER_TEMP/rd-final-${{ matrix.architecture }}"
       - name: Retain full reports, inventories, browser receipts and lifecycle outcomes

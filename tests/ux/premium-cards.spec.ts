@@ -75,9 +75,11 @@ test('all assignments remain reachable and description/actions retain their beha
   await cards.nth(3).getByRole('button', { name: 'Manage organization access for Example service 4', exact: true }).click();
   const access = page.getByRole('dialog');
   await expect(access.getByText('100 assigned organizations', { exact: true })).toBeVisible();
-  await access.getByRole('combobox', { name: 'Add permitted organization', exact: true }).fill('organization 100');
+  const organizationSearch = access.getByRole('combobox', { name: 'Add permitted organization', exact: true });
+  await organizationSearch.fill('organization 100');
   await expect(page.getByRole('option')).toHaveCount(1);
-  await page.keyboard.press('Escape');
+  await page.getByRole('option', { name: 'Example organization 100', exact: true }).click();
+  await expect(organizationSearch).toHaveAttribute('aria-expanded', 'false');
   await expect(access.getByText('100 assigned organizations', { exact: true })).toBeVisible();
   await access.getByRole('button', { name: 'Cancel', exact: true }).click();
   await cards.nth(1).getByRole('button', { name: /^Read full description/ }).click();

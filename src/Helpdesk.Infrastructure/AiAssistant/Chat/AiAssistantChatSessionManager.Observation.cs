@@ -97,12 +97,39 @@ public sealed partial class AiAssistantChatSessionManager
     private static bool IsMeaningfulOutput(string? type) => type is "text" or "text_delta" or "buffer_flush" or "turn_completed" or
         "tool_call" or "tool_result" or "tool_interaction" or "tool_interaction_closed" or "error" or "subagent" or "file";
 
-    private void ObserveLifecycle(string phase, AiAssistantChatConversation conversation, Owner owner, string? outcome = null, string? nativeCorrelation = null)
+    private void ObservePersistedTurn(AiAssistantChatConversation conversation, Owner owner,
+        ChatTurnCompletion completion, bool stoppedObservation)
     {
-        ChatTelemetry.Record(phase, outcome, conversation.TurnStartedAtUtc is { } accepted ? (Now - accepted).TotalSeconds : null);
+        ObserveLifecycle(stoppedObservation ? "late_terminal_persisted" : "terminal_persisted", conversation, owner,
+            completion.TurnOutcome, completion: completion);
+        var hasResult = owner.HasFinalText && completion is { TurnOutcome: "completed", QuietEnd: false };
+        if (hasResult)
+            ObserveLifecycle("assistant_result_persisted", conversation, owner, completion: completion);
+        if (completion.SourceReminderId is not null)
+            ObserveLifecycle(hasResult ? "scheduled_report_persisted" : "scheduled_report_unconfirmed", conversation, owner, completion: completion);
+        if (HasPendingReports(completion))
+            ObserveLifecycle("scheduled_report_pending", conversation, owner, "signalr_live", completion: completion);
+        else if (completion.ScheduledWorkUnconfirmed)
+            ObserveLifecycle("scheduled_observation_ended", conversation, owner, "unconfirmed", completion: completion);
+        if (HasChildren(completion))
+            ObserveLifecycle("delegated_work_pending", conversation, owner, "signalr_live", completion: completion);
+        if (conversation.State == ChatState.Idle)
+            ObserveLifecycle("ready", conversation, owner, completion: completion);
+    }
+
+    private void ObserveLifecycle(string phase, AiAssistantChatConversation conversation, Owner owner,
+        string? outcome = null, string? nativeCorrelation = null, ChatTurnCompletion? completion = null)
+    {
+        var messageId = completion?.OperatorMessageId ?? owner.MessageId;
+        var elapsed = messageId == conversation.ActiveMessageId && conversation.TurnStartedAtUtc is { } accepted
+            ? (Now - accepted).TotalSeconds : (double?)null;
+        // Reminder keys and error correlations have already passed the native-frame validators.
+        var correlation = nativeCorrelation ?? completion?.SourceReminderId;
+        ChatTelemetry.Record(phase, outcome, elapsed);
         logger.LogInformation("NetClaw chat {Phase}: conversation {ConversationId}, organization {OrganizationId}, message {MessageId}, native session {SessionId}, turn {NativeTurn}, outcome {Outcome}, native correlation {NativeCorrelation}, pending reports {PendingReports}, pending children {PendingChildren}",
-            phase, conversation.Id, conversation.OrganizationId, owner.MessageId, owner.SessionId, owner.LastCompletedTurn, outcome, nativeCorrelation,
-            owner.Continuation?.ScheduledReports?.Count(report => !report.Unconfirmed) ?? 0, ChildIds(owner.Continuation).Length);
+            phase, conversation.Id, conversation.OrganizationId, messageId, ChatOutputSafety.Identifier(owner.SessionId),
+            completion?.TurnNumber ?? owner.LastCompletedTurn, outcome, correlation,
+            (completion ?? owner.Continuation)?.ScheduledReports?.Count(report => !report.Unconfirmed) ?? 0, ChildIds(completion ?? owner.Continuation).Length);
     }
 
     private void ObserveLifecycle(string phase, Guid conversation, Owner owner)

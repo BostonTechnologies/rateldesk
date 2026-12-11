@@ -23,7 +23,7 @@ public sealed partial class AiAssistantChatSessionManager
         return completion?.OperatorMessageId == conversation.ActiveMessageId ? completion : null;
     }
 
-    private async Task<bool> CompleteNativeTurnAsync(HelpdeskDbContext db, AiAssistantChatConversation conversation,
+    private async Task<ChatTurnCompletion?> CompleteNativeTurnAsync(HelpdeskDbContext db, AiAssistantChatConversation conversation,
         Owner owner, NetclawOutput output, CancellationToken ct)
     {
         if (output.HasReminderSource && owner.BackgroundReports.Length > 0)
@@ -33,10 +33,10 @@ public sealed partial class AiAssistantChatSessionManager
             if (matches.Length > 0)
             {
                 if (matches.Length == 1 && MatchScheduledReport(owner.Continuation, output, conversation.TurnStartedAtUtc, out _) is null
-                    && CompleteBackgroundReport(db, conversation, owner, output, matches[0])) return true;
+                    && CompleteBackgroundReport(db, conversation, owner, output, matches[0]) is { } background) return background;
                 ObserveLifecycle("terminal_rejected", conversation, owner, "ambiguous_or_stale_report");
                 ResetTurnBuffers(owner);
-                return false;
+                return null;
             }
         }
         var completion = ObserveCompletion(conversation, owner, output, out var rejection);
@@ -44,7 +44,7 @@ public sealed partial class AiAssistantChatSessionManager
         {
             ObserveLifecycle("terminal_rejected", conversation, owner, rejection);
             ResetTurnBuffers(owner);
-            return false;
+            return null;
         }
         if (completion.SourceReminderId is not null)
         {
@@ -71,7 +71,7 @@ public sealed partial class AiAssistantChatSessionManager
         // Mark terminal owners before committing Idle, so an immediately admitted
         // newer message cannot reuse the old subscription during its disposal.
         owner.Retired = conversation.State is ChatState.Idle or ChatState.DeliveryUnknown;
-        return true;
+        return completion;
     }
 
     private static ChatState StateAfterCompletion(ChatTurnCompletion completion) =>

@@ -1146,7 +1146,8 @@ class PreservedFixture(Fixture):
 
     def browser_consent(self, code, kind):
         request = {"origin": self.origin, "email": self.email, "password": self.password, "kind": kind,
-            "code": code, "organizationId": self.organization, "permissions": ["Incident.Read"]}
+            "code": code, "organizationId": self.organization, "organizationName": self.organization_name,
+            "permissions": ["Incident.Read"]}
         if kind == "host":
             request["summaries"] = ["Defined services: 4 → 4", "postgres"]
             if self.changed:

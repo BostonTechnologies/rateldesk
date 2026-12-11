@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { assertNoHorizontalOverflow } from './auth';
+import { selectOrganization } from './organization-lookup';
 import { modeName, reviewModes, reviewOpen, reviewPage } from './owner-review-matrix';
 
 const fixture = 'http://127.0.0.1:18299';
@@ -82,20 +83,27 @@ test('Codex device setup resumes after reload, can be cancelled and reports link
       await reviewOpen(page, origin, '/admin/integration?tab=ai-providers');
       await page.getByRole('button', { name: 'Use my ChatGPT plan' }).click();
     };
+    const selectCodexOrganization = () => selectOrganization(
+      page, page.getByRole('combobox', { name: /^Organization\*?$/ }), 'Synthetic organization'
+    );
     await openSetup();
     await page.getByRole('button', { name: 'Check runtime' }).click();
     await expect(page.getByText('Codex 0.170.0 available', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Continue with ChatGPT' })).toBeDisabled();
+    await selectCodexOrganization();
     await page.getByRole('button', { name: 'Continue with ChatGPT' }).click();
     await expect(page.getByText('Waiting for sign-in in ChatGPT.', { exact: true })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Open ChatGPT sign-in' })).toHaveAttribute('href', 'https://auth.openai.com/codex/device');
     await openSetup();
+    await expect(page.getByText('TEST-4410', { exact: true })).toHaveCount(0);
+    await selectCodexOrganization();
     await expect(page.getByText('TEST-4410', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Cancel sign-in' }).click();
     await expect(page.getByText('Sign-in cancelled.', { exact: true })).toBeVisible();
     await expect(page.getByText('TEST-4410', { exact: true })).toHaveCount(0);
     await page.getByRole('button', { name: 'Retry ChatGPT sign-in' }).click();
-    await request.get(`${fixture}/fixture/codex-complete`);
-    await page.getByRole('button', { name: 'Check sign-in status' }).click();
+    await expect(page.getByText('Waiting for sign-in in ChatGPT.', { exact: true })).toBeVisible();
+    await expect(await request.get(`${fixture}/fixture/codex-complete`)).toBeOK();
     await expect(page.getByText(/Linked to operator@example.test/)).toBeVisible();
     await page.getByRole('button', { name: 'Refresh Codex models' }).click();
     await expect(page.getByText(/Runtime catalog checked/)).toBeVisible();

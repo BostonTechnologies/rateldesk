@@ -1453,6 +1453,9 @@ body.chat-conversation-maximised .mud-popover-open { z-index: 1450 !important; }
 .email-rules-workspace .mud-tabs-panels > :not(.mud-table):not(.email-rules-table-wrap) { flex-shrink:0; }
 @media (max-height:600px) {
     :is(.pending-mail, .task-workspace, .notifications-workspace, .email-rules-workspace).premium-workspace { height:calc(100dvh - 90px); }
+    /* Let wrapped filters use page space while the table keeps its scrollable body and pager. */
+    .notifications-workspace.premium-workspace { height: auto; min-height: calc(100dvh - 90px); }
+    .notifications-workspace.premium-workspace > .mud-table { min-height: 12rem; }
     .pending-mail > p.mud-typography-body2 { display:none; }
     .email-rules-workspace .email-rules-heading .mud-typography-body2 { display:none; }
 }
