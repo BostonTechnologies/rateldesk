@@ -418,7 +418,9 @@ test('requester creation is explicit and organization locked, then selects the r
   await customer.press('Escape');
   await ticket.getByRole('button', { name: 'Create user', exact: true }).click();
   const createUser = page.getByRole('dialog').filter({ has: page.getByRole('textbox', { name: /^Email\*?$/ }) });
-  await expect(createUser.getByRole('combobox', { name: /^Organization\*?$/ })).toBeDisabled();
+  const lockedOrganization = createUser.getByRole('textbox', { name: 'Organization', exact: true });
+  await expect(lockedOrganization).toHaveValue('Customer organization');
+  await expect(lockedOrganization).not.toBeEditable();
   await createUser.getByRole('textbox', { name: /^Name\*?$/ }).fill('New synthetic person');
   await createUser.getByRole('textbox', { name: /^Email\*?$/ }).fill('new-person@example.test');
   await createUser.getByRole('button', { name: 'Create', exact: true }).click();

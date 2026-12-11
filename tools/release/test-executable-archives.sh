@@ -31,7 +31,7 @@ extract_archive() {
   local archive="$1" destination="$2"
   mkdir -p "$destination"
   if [[ "$archive" == *.zip ]]; then
-    unzip -q "$archive" -d "$destination"
+    "$python_bin" -m zipfile -e "$archive" "$destination"
   else
     tar -xzf "$archive" -C "$destination"
   fi

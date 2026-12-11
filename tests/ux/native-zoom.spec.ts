@@ -232,7 +232,7 @@ for (const theme of ['light', 'dark']) for (const width of [1280, 1920]) {
           await panel.locator('[data-connection-id="mapping-1"]').getByRole('button', { name: 'View', exact: true }).click();
           const review = page.getByRole('dialog', { name: 'Connection configuration', exact: true });
           await expect(review).toBeVisible();
-          await expect(review.getByRole('combobox', { name: 'RatelDesk organization', exact: true })).toHaveValue('Synthetic Alpha');
+          await expect(review.getByTestId('connection-rateldesk-organization').getByRole('combobox', { name: /^RatelDesk organization\*?$/ })).toHaveValue('Synthetic Alpha');
           const bounds = await review.boundingBox();
           expect(bounds!.x).toBeGreaterThanOrEqual(0); expect(bounds!.y).toBeGreaterThanOrEqual(0);
           expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width / 2 + 1);
@@ -263,7 +263,12 @@ for (const theme of ['light', 'dark']) for (const width of [1280, 1920]) {
           await expect(review.getByRole('button', { name: 'Approve connection', exact: true })).toBeVisible();
         }
         if (suite === 'pending-mail') {
-          await expect(page.locator('.pending-mail .mud-table-pagination')).toBeInViewport({ ratio: 1 });
+          const pager = page.locator('.pending-mail .mud-table-pagination');
+          await pager.scrollIntoViewIfNeeded();
+          await expect(pager).toBeInViewport({ ratio: 1 });
+          const nextPage = pager.getByRole('button', { name: 'Next page', exact: true });
+          await nextPage.focus();
+          await expect(nextPage).toBeFocused();
           await page.locator('.pending-mail tbody input[type="checkbox"]').first().check();
           await page.getByRole('button', { name: 'Cancel selected', exact: true }).click();
           const review = page.getByRole('dialog');

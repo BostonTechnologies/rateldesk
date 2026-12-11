@@ -94,7 +94,7 @@ test('mailbox workspace remains readable across themes and responsive widths', a
       if (width === 390) await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeInViewport();
       if (width === 1280 && theme !== 'System') {
         await expect(page.getByTestId('app-navigation-drawer')
-          .getByRole('link', { name: 'Mailbox Configuration' })).toBeVisible();
+          .getByRole('link', { name: 'Email', exact: true })).toBeVisible();
         const sections = page.getByRole('group', { name: 'Mailbox sections' });
         for (const name of ['Incoming', 'Outgoing', 'Processing', 'Activity']) {
           const tab = sections.getByRole('button', { name, exact: true });
