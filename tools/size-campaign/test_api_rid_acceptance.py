@@ -49,17 +49,19 @@ def fixture(path, *, bad_size=False, corrupt_layer=False):
 
 
 class EvidenceTests(unittest.TestCase):
-    def test_control_uses_candidate_dotnet_versions_and_preserves_its_build_layout(self):
+    def test_control_uses_candidate_serviced_runtime_and_preserves_its_build_layout(self):
         historical = ("FROM mcr.microsoft.com/dotnet/aspnet:10.0.13-noble AS base\n"
+                      "RUN apt-get update && apt-get install wget\n"
                       "FROM mcr.microsoft.com/dotnet/sdk:10.0.402-noble AS build\n"
                       "RUN dotnet publish --runtime linux-x64\nFROM base AS final\n")
         candidate = ("FROM mcr.microsoft.com/dotnet/aspnet:10.0.16-noble AS base\n"
+                     "RUN apt-get update && apt-get install --only-upgrade libc6 && apt-get install wget\n"
                      "FROM mcr.microsoft.com/dotnet/sdk:10.0.405-noble AS build\n"
                      "RUN dotnet publish --arch amd64\nFROM base AS final\n")
-        self.assertEqual(gate.align_control_base_images(historical, candidate),
-                         historical.replace("10.0.13", "10.0.16").replace("10.0.402", "10.0.405"))
+        self.assertEqual(gate.align_control_runtime(historical, candidate),
+                         candidate.replace("--arch amd64", "--runtime linux-x64"))
         with self.assertRaisesRegex(RuntimeError, "matching .NET image families"):
-            gate.align_control_base_images(historical, candidate.replace("-noble", "-alpine3.24"))
+            gate.align_control_runtime(historical, candidate.replace("-noble", "-alpine3.24"))
 
     def test_sdk_is_observed_from_publish_paths_and_repeated_paths_deduplicate(self):
         log = ('#24 /usr/share/dotnet/dotnet exec "/usr/share/dotnet/sdk/10.0.402/Roslyn/bincore/csc.dll"\n'

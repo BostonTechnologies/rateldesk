@@ -41,16 +41,17 @@ def require(condition: bool, message: str) -> None:
         raise RuntimeError(message)
 
 
-def align_control_base_images(control: str, candidate: str) -> str:
-    versions = {(match[2], match[4], match[5]): match[3] for match in DOTNET_BASE_STAGE.finditer(candidate)}
+def align_control_runtime(control: str, candidate: str) -> str:
     control_stages = list(DOTNET_BASE_STAGE.finditer(control))
-    require(len(control_stages) == len(versions) == 2 and
-            {(match[2], match[4], match[5]) for match in control_stages} == versions.keys(),
+    candidate_stages = list(DOTNET_BASE_STAGE.finditer(candidate))
+    require(len(control_stages) == len(candidate_stages) == 2 and
+            [(match[2], match[4], match[5]) for match in control_stages] ==
+            [(match[2], match[4], match[5]) for match in candidate_stages],
             "Control and candidate must use matching .NET image families, variants and stages")
-    return DOTNET_BASE_STAGE.sub(
-        lambda match: match[1] + match[2] + versions[(match[2], match[4], match[5])] + match[4] + match[5],
-        control,
-    )
+    # Compare the publishing layouts with the same serviced runtime and SDK.
+    control_build = control_stages[1]
+    candidate_build = candidate_stages[1]
+    return candidate[:candidate_build.end()] + control[control_build.end():]
 
 
 def write_json(path: Path, value: object) -> None:
@@ -271,7 +272,7 @@ def main() -> int:
         candidate = ROOT / "docker/api/Dockerfile"
         historical = subprocess.check_output(
             ["git", "show", BASELINE_DOCKERFILE_REVISION + ":docker/api/Dockerfile"], cwd=ROOT, timeout=60)
-        baseline.write_text(align_control_base_images(historical.decode(), candidate.read_text(encoding="utf-8")),
+        baseline.write_text(align_control_runtime(historical.decode(), candidate.read_text(encoding="utf-8")),
                             encoding="utf-8")
         report["historicalDockerfileSha256"] = hashlib.sha256(historical).hexdigest()
         report["dockerfiles"] = {name: hashlib.sha256(path.read_bytes()).hexdigest()
