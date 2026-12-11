@@ -16,7 +16,7 @@ async function reviewClient(page: Page, code = 'ABCD-TEST') {
  await page.getByLabel('Client code', { exact: true }).fill(code);
  await page.getByRole('button', { name: 'Review client', exact: true }).click();
  const dialog = page.getByRole('dialog', { name: 'Connection consent', exact: true });
- await expect(dialog).toBeVisible();
+ await expect(dialog).toBeFocused();
  return dialog;
 }
 test.beforeEach(async ({ page, request }) => {
@@ -86,8 +86,11 @@ test('exact filtered ordinary grants, organization changes and transient consent
  const dialog = await reviewClient(page, ' abcd test ');
  await selectOrganization(page, dialog.getByRole('combobox', { name: /^Organization\*?$/ }), 'Synthetic Alpha');
  const selector = dialog.getByTestId('credential-permission-selector');
- await selector.getByRole('searchbox').fill('Incident.Read');
+ const incidentRead = selector.getByRole('checkbox', { name: /Incident\.Read$/ });
+ await expect(incidentRead).toBeVisible();
+ await selector.getByRole('searchbox').fill('Read incidents');
  await selector.getByRole('button', { name: 'Select 1 displayed eligible permissions', exact: true }).click();
+ await expect(incidentRead).toBeChecked();
  await selector.getByRole('searchbox').fill('Request');
  await selector.locator('.permission-selected > summary').click();
  await expect(selector.getByText('Selected (including search-hidden): Incident.Read', { exact: true })).toBeVisible();
@@ -144,7 +147,7 @@ test('host and client codes never switch approval kind and host consent binds ex
  await dialog.getByRole('button', { name: 'Approve host', exact: true }).click();
  await expectConsentAcknowledged(page);
  await expect(page.locator('.notification-badge').getByRole('status')).toHaveText('1');
- await expect(page.getByRole('status')).toHaveCount(2);
+ await expect(page.getByRole('status').filter({ hasText: 'Connection approved' })).toHaveCount(1);
  const calls = (await (await request.get(`${fixture}/state`)).json()).calls;
  expect(calls.find((c: any) => c.path.endsWith('/host-proposals/approve')).payload).toMatchObject({ proposalHash: 'a'.repeat(64), sourceHash: 'b'.repeat(64), consent: true });
 });
@@ -477,20 +480,30 @@ for (const theme of ['light', 'dark']) for (const width of [390, 1440]) {
   await openWorkspace(page, '/ai/ops?id=00000000-0000-0000-0000-000000000201', 'ai-investigations');
   const history = page.getByRole('complementary', { name: 'Recent investigations', exact: true });
   const conversation = page.getByRole('region', { name: 'Investigation workspace', exact: true });
-  await expect(history.locator('.ai-investigation')).toHaveCount(4);
-  await expect(conversation.locator('.ai-chat-transcript')).toContainText('The selected incident records repeated delivery delays');
+  const transcript = conversation.locator('.ai-chat-transcript');
+  await expect(transcript).toContainText('The selected incident records repeated delivery delays');
   await expect(conversation.getByRole('button', { name: 'Send', exact: true })).toBeDisabled();
-  const sidebar = await history.boundingBox(), detail = await conversation.boundingBox();
   if (width > 900) {
+   const sidebar = await history.boundingBox(), detail = await conversation.boundingBox();
    expect(sidebar!.width).toBeLessThanOrEqual(311);
    expect(detail!.x).toBeGreaterThan(sidebar!.x + sidebar!.width);
    expect(Math.abs(sidebar!.y - detail!.y)).toBeLessThanOrEqual(2);
-  } else expect(detail!.y).toBeGreaterThan(sidebar!.y + sidebar!.height);
+  } else {
+   await expect(history).toBeHidden();
+   await page.getByRole('button', { name: 'Back to results', exact: true }).click();
+   await expect(conversation).toBeHidden();
+  }
+  await expect(history.locator('.ai-investigation')).toHaveCount(4);
   await assertNoHorizontalOverflow(page);
   await captureTables(page); await page.screenshot({ path: info.outputPath(`aligned-investigations-${theme}-${width}.png`), fullPage: true, animations: 'disabled' });
   await history.getByRole('combobox', { name: 'Status', exact: true }).selectOption('approval');
   await expect(history.locator('.ai-investigation')).toHaveCount(1);
   await expect(history).toContainText('Review proposed remediation');
+  if (width < 760) {
+   await page.getByRole('button', { name: 'Back to investigation', exact: true }).click();
+   await expect(transcript).toContainText('The selected incident records repeated delivery delays');
+   await page.getByRole('button', { name: 'Back to results', exact: true }).click();
+  }
   await selectOrganization(page, page.getByRole('combobox', { name: /^Organization\*?$/ }), 'Synthetic Alpha');
   await page.locator('.ai-toolbar').getByRole('button', { name: 'New investigation', exact: true }).click();
   await expect(page.getByRole('checkbox', { name: /INC-1.*Synthetic incident/ })).toBeVisible();
@@ -591,7 +604,7 @@ test('Monaco prompt editing preserves a rejected draft and saves the next revisi
 test('AI prompts and multi-ticket investigation save preserve selected context without sending', async ({ page, request }) => {
  await openWorkspace(page, '/ai/prompts', 'prompt-library');
  await expect(page.getByRole('heading', { name: 'Prompts', exact: true })).toBeVisible();
- await selectOrganization(page, page.getByTestId('prompt-organization').getByRole('combobox'), 'Synthetic Alpha');
+ await expect(page.getByTestId('prompt-organization').getByRole('combobox')).toHaveValue('Synthetic Alpha');
  await page.getByTestId('prompt-new').click();
  await page.getByTestId('prompt-name').fill('Synthetic triage guidance');
  await page.getByTestId('prompt-description').fill('Inspect the selected records');
@@ -618,6 +631,7 @@ test('AI prompts and multi-ticket investigation save preserve selected context w
  const state = await (await request.get(`${fixture}/state`)).json();
  const saves = state.calls.filter((call: any) => call.path === '/api/v1/ai/ops/investigations');
  expect(saves).toHaveLength(2); expect(saves[0].payload).toEqual(saves[1].payload);
+ expect(saves[1].payload.organizationId).toBe('org-a');
  expect(saves[1].payload.ticketIds.sort()).toEqual(['ticket-incident', 'ticket-task']);
  expect(state.calls.filter((call: any) => call.path.endsWith('/messages'))).toEqual([]);
  await page.locator('.ai-toolbar').getByRole('button', { name: 'New investigation', exact: true }).click();

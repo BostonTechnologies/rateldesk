@@ -90,6 +90,12 @@ http.createServer(async (req, res) => {
   const available = admin ? organizations : organizations.filter(o => o.id === claims.organization_id);
   return reply(available.map(({ id, name }) => ({ id, name })));
  }
+ const organizationChat = path.match(/^\/api\/v1\/ai\/chat\/organizations\/([^/]+)\/capabilities$/);
+ if (req.method === 'GET' && organizationChat) {
+  if (!organizations.some(o => o.id === organizationChat[1]) ||
+      (!admin && !(claims.roles?.includes('Incident.Read') && claims.organization_id === organizationChat[1]))) return reply({}, 403);
+  return reply({ enabled: true, reason: null, canWrite: admin });
+ }
  if (req.method === 'GET' && path === '/api/v1/admin/netclaw') return admin
   ? reply({ providerKey: 'Netclaw', enabled: false, runtimeSupported: true, instance: 'dev', idleMinutes: 15, connectionCapacity: 25,
     turnInactivityTimeout: '00:05:00', activityHeartbeatInterval: '00:00:15', revision: 0, source: 'database', hasDeviceToken: false, secretState: 'not-configured', profileFingerprint: '' })

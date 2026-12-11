@@ -132,7 +132,7 @@ test('mailbox workspace remains readable across themes and responsive widths', a
   await page.screenshot({ path: testInfo.outputPath('mailbox-drawer-collapsed-1440-full.png'), fullPage: true });
   await page.getByTestId('navigation-toggle').click();
   await expect(page.getByTestId('app-navigation-drawer')
-    .getByRole('link', { name: 'Mailbox Configuration' })).toBeVisible();
+    .getByRole('link', { name: 'Email', exact: true })).toBeVisible();
   for (const name of ['Outgoing', 'Processing', 'Activity']) {
     const tab = page.getByRole('tab', { name: new RegExp(name) });
     await tab.click();
