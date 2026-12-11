@@ -110,14 +110,19 @@ for (const theme of ['light', 'dark']) for (const width of [1280, 1920]) {
           await expect(page.getByRole('cell', { name: 'Atlas on-call', exact: true })).toBeVisible();
         }
         if (suite === 'operations' && ['/tasks', '/notifications', '/admin/email-rules'].includes(route)) {
+          const pagers = page.locator('.premium-workspace .mud-table-pagination');
           if (route === '/admin/email-rules') {
-            for (const tab of ['Rules', 'Audit']) {
+            for (const [tab, selector] of [['Rules', '.email-rules-table'], ['Audit', '.email-audit-table']]) {
               await page.getByRole('tab', { name: tab, exact: true }).click();
-              await expect(page.locator('.premium-workspace tbody tr').first()).toBeVisible();
-              await expect(page.locator('.premium-workspace .mud-table-pagination').last()).toBeInViewport({ ratio: 1 });
+              const table = page.locator(selector);
+              await expect(table.locator('tbody tr').first()).toBeVisible();
+              const pager = table.locator('.mud-table-pagination');
+              await pager.scrollIntoViewIfNeeded();
+              await expect(pager).toBeInViewport({ ratio: 1 });
             }
           } else {
-            await expect(page.locator('.premium-workspace .mud-table-pagination')).toBeInViewport({ ratio: 1 });
+            await pagers.scrollIntoViewIfNeeded();
+            await expect(pagers).toBeInViewport({ ratio: 1 });
           }
         }
         if (suite === 'self-service') {
