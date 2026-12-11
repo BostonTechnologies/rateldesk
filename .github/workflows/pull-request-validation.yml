@@ -247,7 +247,7 @@ jobs:
       - name: Run AI Assistant Playwright validation
         env:
           HELPDESK_AI_ASSISTANT_CONFIGURATION: Release
-        run: npm run test:ux:ai-assistant
+        run: xvfb-run -a npm run test:ux:ai-assistant
 
       - name: Run sign-in and branding Playwright validation
         run: npx playwright test --config playwright.login.config.ts --output=artifacts/e2e/login-test-results

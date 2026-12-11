@@ -88,8 +88,7 @@ for (const module of ['incidents', 'requests', 'changes']) {
     await expect(categorySearch(page)).toBeEnabled();
     await expect(page.getByRole('combobox', { name: 'Priority', exact: true })).toBeEnabled();
     const assignment = page.getByRole('button', { name: /^Choose (assignee|implementor):/i });
-    if (module === 'requests') await expect(assignment).toHaveCount(0);
-    else await expect(assignment).toBeEnabled();
+    await expect(assignment).toBeEnabled();
     await expect(page.getByRole('button', { name: 'Pause SLA', exact: true })).toBeEnabled();
     await expect(page.getByRole('tab', { name: 'AI Assistant', exact: true })).toBeVisible();
     await categorySearch(page).fill('A manager cannot create this catalogue entry');

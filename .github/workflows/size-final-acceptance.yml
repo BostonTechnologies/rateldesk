@@ -62,7 +62,7 @@ jobs:
         run: python3 -m unittest discover -s tools/size-campaign -p 'test_api_rid_acceptance.py'
       - name: Measure every image and execute owning native gates
         run: >-
-          python3 tools/size-campaign/host-final-acceptance.py
+          xvfb-run -a python3 tools/size-campaign/host-final-acceptance.py
           --architecture '${{ matrix.architecture }}' --archives "$GITHUB_WORKSPACE/release-assets"
           --output "$RUNNER_TEMP/rd-final-${{ matrix.architecture }}"
       - name: Retain full reports, inventories, browser receipts and lifecycle outcomes

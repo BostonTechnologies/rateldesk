@@ -259,7 +259,9 @@ http.createServer(async (req, res) => {
       skillReferences: ['fixture-bundle-v1'], defaultManagedByDeployment: false, codexDeviceConfigured: codexConfigured });
   if (url.pathname === `${codexSetup}/runtime`) return reply({ version: '0.170.0' });
   if (url.pathname === `${codexSetup}/connections`) {
-    if (req.method === 'GET') return reply(codexConnection ? [codexConnection] : []);
+    if (req.method === 'GET') {
+      return reply(codexConnection?.organizationId === url.searchParams.get('organizationId') ? [codexConnection] : []);
+    }
     codexConnection = {
       id: codexFixtureId, state: 0, organizationId: 'org', expiresAtUtc: new Date(Date.now() + 120000).toISOString(),
       verificationUrl: 'https://auth.openai.com/codex/device', userCode: 'TEST-4410'
