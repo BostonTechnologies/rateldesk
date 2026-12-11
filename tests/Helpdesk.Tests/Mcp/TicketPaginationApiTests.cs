@@ -17,6 +17,60 @@ public sealed class TicketPaginationApiTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task Request_tracking_id_guidance_resolves_only_an_authorized_exact_match(bool postgres)
+    {
+        const string visibleId = "01945c21-698e-77eb-90ae-88368f2279f0";
+        const string hiddenId = "01945c21-698e-77eb-90ae-88368f2279f1";
+        const string missingId = "01945c21-698e-77eb-90ae-88368f2279f2";
+        const string visibleTrackingId = "REQ-20261211-0123";
+        const string hiddenTrackingId = "REQ-ABC-DEF-123";
+        await using var harness = await ListHarness.Create(postgres);
+        await harness.WithDb(async db =>
+        {
+            db.Requests.AddRange(
+                new Helpdesk.Shared.Models.Request { Id = visibleId, TrackingId = visibleTrackingId, Title = "Resolved fixture", OrganizationId = "org", State = TicketState.Resolved },
+                new Helpdesk.Shared.Models.Request { Id = hiddenId, TrackingId = hiddenTrackingId, Title = "Foreign fixture", OrganizationId = "other" });
+            await db.SaveChangesAsync();
+        });
+        var tools = TicketAdapterHttpTests.Tools(harness.Client, "reader");
+        Task<HelpdeskToolResponse> Get(string id) => tools.helpdesk_requests("get", JsonSerializer.SerializeToElement(new { requestId = id }));
+
+        var diagnostic = await Get(visibleTrackingId);
+        Assert.False(diagnostic.Success);
+        Assert.Equal("validation_failed", diagnostic.Status);
+        Assert.Equal("request_uuid_required", diagnostic.Failure?.Code);
+        Assert.Equal("request.requestId", diagnostic.Data?["field"]?.GetValue<string>());
+        Assert.Equal("helpdesk_requests", diagnostic.Data?["lookup"]?["tool"]?.GetValue<string>());
+        var hiddenDiagnostic = await Get(hiddenTrackingId);
+        Assert.Equal(diagnostic.Failure, hiddenDiagnostic.Failure);
+        Assert.Equal(diagnostic.Summary, hiddenDiagnostic.Summary);
+
+        var lookup = await tools.helpdesk_requests("list", JsonSerializer.SerializeToElement(new { query = visibleTrackingId, view = "all" }));
+        Assert.True(lookup.Success, lookup.Summary);
+        var match = Assert.Single(lookup.Data!["items"]!.AsArray());
+        Assert.Equal(visibleTrackingId, match?["trackingId"]?.GetValue<string>());
+        Assert.Equal(visibleId, match?["id"]?.GetValue<string>());
+        var authorized = await Get(visibleId);
+        Assert.True(authorized.Success, authorized.Summary);
+        Assert.Equal(visibleId, authorized.Data?["id"]?.GetValue<string>());
+
+        var missing = await Get(missingId);
+        Assert.False(missing.Success);
+        Assert.Equal(404, missing.Failure?.UpstreamStatus);
+        foreach (var id in new[] { hiddenId, "malformed-identifier" })
+        {
+            var unavailable = await Get(id);
+            Assert.Equal(missing.Failure, unavailable.Failure);
+            Assert.Equal(missing.Summary, unavailable.Summary);
+        }
+        var hiddenLookup = await tools.helpdesk_requests("list", JsonSerializer.SerializeToElement(new { query = hiddenTrackingId, view = "all" }));
+        Assert.True(hiddenLookup.Success, hiddenLookup.Summary);
+        Assert.Empty(hiddenLookup.Data!["items"]!.AsArray());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task Task_paging_with_tied_timestamps_is_stable_and_respects_actual_bounded_identity_and_foreign_filters(bool postgres)
     {
         await using var h = await TaskHarness.CreateAsync(postgres);

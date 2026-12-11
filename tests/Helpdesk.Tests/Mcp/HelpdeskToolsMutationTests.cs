@@ -100,7 +100,7 @@ public sealed class HelpdeskToolsMutationTests
 
     [Theory]
     [InlineData("helpdesk_incidents", "state", "{\"incidentId\":\"INC-123\",\"newState\":\"Resolved\"}")]
-    [InlineData("helpdesk_requests", "assign", "{\"ids\":[\"REQ-123\"],\"assignedToId\":\"user-1\"}")]
+    [InlineData("helpdesk_requests", "assign", "{\"ids\":[\"01945c21-698e-77eb-90ae-88368f2279f0\"],\"assignedToId\":\"user-1\"}")]
     [InlineData("helpdesk_changes", "lifecycle", "{\"changeId\":\"CHG-123\",\"lifecycleState\":\"Submitted\"}")]
     [InlineData("helpdesk_request_tasks", "complete", "{\"taskId\":\"TASK-123\"}")]
     public async Task Unconfirmed_ticket_mutations_never_call_the_api(string toolName, string operation, string json)

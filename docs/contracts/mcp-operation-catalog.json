@@ -1,7 +1,7 @@
 {
-  "schemaHash": "9461a3343f38b05fffe7692250350b2b17cfe29f420a03ee3b9c44cfba5e64c2",
-  "catalogRevision": "2026-11-29.support-group-email-v38",
-  "catalogHash": "3a2880902cbce4256272594fa87b5d2e1feea14a9a8383a9fc11c97577cf29df",
+  "schemaHash": "9bdffc606f948c07cc089847267c50314a45c6bd8e9d40056c58db90d458e4a0",
+  "catalogRevision": "2026-12-11.request-identifiers-v39",
+  "catalogHash": "37770dbc19a90352da88fff36f0a84d6f32a549144c50b73d9a02a2f7416f8b9",
   "operationCount": 400,
   "operations": [
     {
@@ -1883,7 +1883,8 @@
         "properties": {
           "requestId": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "Canonical request UUID from the id field. Use the authorized helpdesk_requests list operation. Put the tracking ID in request.query, set request.view to all, and match the exact trackingId in the results to obtain its id."
           }
         },
         "required": [
@@ -1944,7 +1945,8 @@
         "properties": {
           "requestId": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "Canonical request UUID from the id field. Use the authorized helpdesk_requests list operation. Put the tracking ID in request.query, set request.view to all, and match the exact trackingId in the results to obtain its id."
           }
         },
         "required": [
@@ -2005,7 +2007,8 @@
         "properties": {
           "requestId": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "Canonical request UUID from the id field. Use the authorized helpdesk_requests list operation. Put the tracking ID in request.query, set request.view to all, and match the exact trackingId in the results to obtain its id."
           }
         },
         "required": [
@@ -2066,7 +2069,8 @@
         "properties": {
           "requestId": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "Canonical request UUID from the id field. Use the authorized helpdesk_requests list operation. Put the tracking ID in request.query, set request.view to all, and match the exact trackingId in the results to obtain its id."
           }
         },
         "required": [
@@ -2127,7 +2131,8 @@
         "properties": {
           "requestId": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "Canonical request UUID from the id field. Use the authorized helpdesk_requests list operation. Put the tracking ID in request.query, set request.view to all, and match the exact trackingId in the results to obtain its id."
           }
         },
         "required": [
@@ -2188,7 +2193,8 @@
         "properties": {
           "requestId": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "Canonical request UUID from the id field. Use the authorized helpdesk_requests list operation. Put the tracking ID in request.query, set request.view to all, and match the exact trackingId in the results to obtain its id."
           }
         },
         "required": [
@@ -2415,7 +2421,8 @@
         "properties": {
           "requestId": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "Canonical request UUID from the id field. Use the authorized helpdesk_requests list operation. Put the tracking ID in request.query, set request.view to all, and match the exact trackingId in the results to obtain its id."
           },
           "state": {
             "enum": [
@@ -2521,7 +2528,8 @@
         "properties": {
           "requestId": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "Canonical request UUID from the id field. Use the authorized helpdesk_requests list operation. Put the tracking ID in request.query, set request.view to all, and match the exact trackingId in the results to obtain its id."
           }
         },
         "required": [
@@ -2582,7 +2590,8 @@
         "properties": {
           "requestId": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "Canonical request UUID from the id field. Use the authorized helpdesk_requests list operation. Put the tracking ID in request.query, set request.view to all, and match the exact trackingId in the results to obtain its id."
           },
           "newState": {
             "enum": [
@@ -2672,7 +2681,8 @@
         "properties": {
           "requestId": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "Canonical request UUID from the id field. Use the authorized helpdesk_requests list operation. Put the tracking ID in request.query, set request.view to all, and match the exact trackingId in the results to obtain its id."
           },
           "hours": {
             "type": "number",
@@ -5756,7 +5766,8 @@
             "minItems": 1,
             "items": {
               "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "description": "Canonical request UUID from the id field. Use the authorized helpdesk_requests list operation. Put the tracking ID in request.query, set request.view to all, and match the exact trackingId in the results to obtain its id."
             }
           }
         },
@@ -5817,7 +5828,8 @@
             "minItems": 1,
             "items": {
               "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "description": "Canonical request UUID from the id field. Use the authorized helpdesk_requests list operation. Put the tracking ID in request.query, set request.view to all, and match the exact trackingId in the results to obtain its id."
             }
           },
           "assignedToId": {
@@ -5884,7 +5896,8 @@
             "minItems": 1,
             "items": {
               "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "description": "Canonical request UUID from the id field. Use the authorized helpdesk_requests list operation. Put the tracking ID in request.query, set request.view to all, and match the exact trackingId in the results to obtain its id."
             }
           },
           "agentUserEmail": {
@@ -7170,7 +7183,8 @@
           },
           "id": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "Canonical request UUID from the id field. Use the authorized helpdesk_requests list operation. Put the tracking ID in request.query, set request.view to all, and match the exact trackingId in the results to obtain its id."
           },
           "q": {
             "type": "string",
@@ -7242,7 +7256,8 @@
               "properties": {
                 "id": {
                   "type": "string",
-                  "minLength": 1
+                  "minLength": 1,
+                  "description": "Canonical request UUID from the id field. Use the authorized helpdesk_requests list operation. Put the tracking ID in request.query, set request.view to all, and match the exact trackingId in the results to obtain its id."
                 },
                 "expectedVersion": {
                   "type": "integer",
@@ -7525,7 +7540,8 @@
                 "id": {
                   "type": "string",
                   "minLength": 1,
-                  "maxLength": 200
+                  "maxLength": 200,
+                  "description": "Canonical request UUID from the id field. Use the authorized helpdesk_requests list operation. Put the tracking ID in request.query, set request.view to all, and match the exact trackingId in the results to obtain its id."
                 },
                 "stateVersion": {
                   "type": "integer",
@@ -7711,7 +7727,8 @@
           },
           "requestId": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "Canonical request UUID from the id field. Use the authorized helpdesk_requests list operation. Put the tracking ID in request.query, set request.view to all, and match the exact trackingId in the results to obtain its id."
           },
           "serviceId": {
             "type": "string",
@@ -7878,7 +7895,8 @@
           },
           "requestId": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "Canonical request UUID from the id field. Use the authorized helpdesk_requests list operation. Put the tracking ID in request.query, set request.view to all, and match the exact trackingId in the results to obtain its id."
           },
           "organizationId": {
             "type": "string",
@@ -10234,7 +10252,8 @@
         "properties": {
           "requestId": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "Canonical request UUID from the id field. Use the authorized helpdesk_requests list operation. Put the tracking ID in request.query, set request.view to all, and match the exact trackingId in the results to obtain its id."
           }
         },
         "required": [
@@ -11371,7 +11390,8 @@
         "properties": {
           "requestId": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "Canonical request UUID from the id field. Use the authorized helpdesk_requests list operation. Put the tracking ID in request.query, set request.view to all, and match the exact trackingId in the results to obtain its id."
           }
         },
         "required": [
@@ -16615,7 +16635,8 @@
           "requestId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Canonical request UUID from the id field. Use the authorized helpdesk_requests list operation. Put the tracking ID in request.query, set request.view to all, and match the exact trackingId in the results to obtain its id."
           }
         },
         "required": [
@@ -34387,7 +34408,8 @@
           "requestId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Canonical request UUID from the id field. Use the authorized helpdesk_requests list operation. Put the tracking ID in request.query, set request.view to all, and match the exact trackingId in the results to obtain its id."
           }
         },
         "required": [
@@ -34450,7 +34472,8 @@
           "requestId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Canonical request UUID from the id field. Use the authorized helpdesk_requests list operation. Put the tracking ID in request.query, set request.view to all, and match the exact trackingId in the results to obtain its id."
           }
         },
         "required": [
@@ -51968,7 +51991,8 @@
                   "requestId": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 128
+                    "maxLength": 128,
+                    "description": "Canonical request UUID from the id field. Use the authorized helpdesk_requests list operation. Put the tracking ID in request.query, set request.view to all, and match the exact trackingId in the results to obtain its id."
                   }
                 },
                 "required": [
@@ -63986,7 +64010,8 @@
                 "properties": {
                   "requestId": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "description": "Canonical request UUID from the id field. Use the authorized helpdesk_requests list operation. Put the tracking ID in request.query, set request.view to all, and match the exact trackingId in the results to obtain its id."
                   }
                 },
                 "required": [
@@ -64233,7 +64258,8 @@
                   },
                   "requestId": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "description": "Canonical request UUID from the id field. Use the authorized helpdesk_requests list operation. Put the tracking ID in request.query, set request.view to all, and match the exact trackingId in the results to obtain its id."
                   },
                   "serviceId": {
                     "type": "string",
@@ -64350,7 +64376,8 @@
                   },
                   "requestId": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "description": "Canonical request UUID from the id field. Use the authorized helpdesk_requests list operation. Put the tracking ID in request.query, set request.view to all, and match the exact trackingId in the results to obtain its id."
                   },
                   "organizationId": {
                     "type": "string",
@@ -64948,7 +64975,8 @@
                 "properties": {
                   "requestId": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "description": "Canonical request UUID from the id field. Use the authorized helpdesk_requests list operation. Put the tracking ID in request.query, set request.view to all, and match the exact trackingId in the results to obtain its id."
                   }
                 },
                 "required": [
@@ -64981,7 +65009,8 @@
                 "properties": {
                   "requestId": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "description": "Canonical request UUID from the id field. Use the authorized helpdesk_requests list operation. Put the tracking ID in request.query, set request.view to all, and match the exact trackingId in the results to obtain its id."
                   }
                 },
                 "required": [
@@ -65014,7 +65043,8 @@
                 "properties": {
                   "requestId": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "description": "Canonical request UUID from the id field. Use the authorized helpdesk_requests list operation. Put the tracking ID in request.query, set request.view to all, and match the exact trackingId in the results to obtain its id."
                   }
                 },
                 "required": [
@@ -65047,7 +65077,8 @@
                 "properties": {
                   "requestId": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "description": "Canonical request UUID from the id field. Use the authorized helpdesk_requests list operation. Put the tracking ID in request.query, set request.view to all, and match the exact trackingId in the results to obtain its id."
                   }
                 },
                 "required": [
@@ -65080,7 +65111,8 @@
                 "properties": {
                   "requestId": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "description": "Canonical request UUID from the id field. Use the authorized helpdesk_requests list operation. Put the tracking ID in request.query, set request.view to all, and match the exact trackingId in the results to obtain its id."
                   }
                 },
                 "required": [
@@ -65113,7 +65145,8 @@
                 "properties": {
                   "requestId": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "description": "Canonical request UUID from the id field. Use the authorized helpdesk_requests list operation. Put the tracking ID in request.query, set request.view to all, and match the exact trackingId in the results to obtain its id."
                   }
                 },
                 "required": [
@@ -65290,7 +65323,8 @@
                 "properties": {
                   "requestId": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "description": "Canonical request UUID from the id field. Use the authorized helpdesk_requests list operation. Put the tracking ID in request.query, set request.view to all, and match the exact trackingId in the results to obtain its id."
                   },
                   "state": {
                     "enum": [
@@ -65368,7 +65402,8 @@
                 "properties": {
                   "requestId": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "description": "Canonical request UUID from the id field. Use the authorized helpdesk_requests list operation. Put the tracking ID in request.query, set request.view to all, and match the exact trackingId in the results to obtain its id."
                   }
                 },
                 "required": [
@@ -65401,7 +65436,8 @@
                 "properties": {
                   "requestId": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "description": "Canonical request UUID from the id field. Use the authorized helpdesk_requests list operation. Put the tracking ID in request.query, set request.view to all, and match the exact trackingId in the results to obtain its id."
                   },
                   "newState": {
                     "enum": [
@@ -65463,7 +65499,8 @@
                 "properties": {
                   "requestId": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "description": "Canonical request UUID from the id field. Use the authorized helpdesk_requests list operation. Put the tracking ID in request.query, set request.view to all, and match the exact trackingId in the results to obtain its id."
                   },
                   "hours": {
                     "type": "number",
@@ -65996,7 +66033,8 @@
                     "minItems": 1,
                     "items": {
                       "type": "string",
-                      "minLength": 1
+                      "minLength": 1,
+                      "description": "Canonical request UUID from the id field. Use the authorized helpdesk_requests list operation. Put the tracking ID in request.query, set request.view to all, and match the exact trackingId in the results to obtain its id."
                     }
                   }
                 },
@@ -66034,7 +66072,8 @@
                     "minItems": 1,
                     "items": {
                       "type": "string",
-                      "minLength": 1
+                      "minLength": 1,
+                      "description": "Canonical request UUID from the id field. Use the authorized helpdesk_requests list operation. Put the tracking ID in request.query, set request.view to all, and match the exact trackingId in the results to obtain its id."
                     }
                   },
                   "assignedToId": {
@@ -66078,7 +66117,8 @@
                     "minItems": 1,
                     "items": {
                       "type": "string",
-                      "minLength": 1
+                      "minLength": 1,
+                      "description": "Canonical request UUID from the id field. Use the authorized helpdesk_requests list operation. Put the tracking ID in request.query, set request.view to all, and match the exact trackingId in the results to obtain its id."
                     }
                   },
                   "agentUserEmail": {
@@ -66120,7 +66160,8 @@
                   },
                   "id": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "description": "Canonical request UUID from the id field. Use the authorized helpdesk_requests list operation. Put the tracking ID in request.query, set request.view to all, and match the exact trackingId in the results to obtain its id."
                   },
                   "q": {
                     "type": "string",
@@ -66169,7 +66210,8 @@
                       "properties": {
                         "id": {
                           "type": "string",
-                          "minLength": 1
+                          "minLength": 1,
+                          "description": "Canonical request UUID from the id field. Use the authorized helpdesk_requests list operation. Put the tracking ID in request.query, set request.view to all, and match the exact trackingId in the results to obtain its id."
                         },
                         "expectedVersion": {
                           "type": "integer",
@@ -66256,7 +66298,8 @@
                         "id": {
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 200
+                          "maxLength": 200,
+                          "description": "Canonical request UUID from the id field. Use the authorized helpdesk_requests list operation. Put the tracking ID in request.query, set request.view to all, and match the exact trackingId in the results to obtain its id."
                         },
                         "stateVersion": {
                           "type": "integer",
@@ -66668,7 +66711,8 @@
                 "properties": {
                   "requestId": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "description": "Canonical request UUID from the id field. Use the authorized helpdesk_requests list operation. Put the tracking ID in request.query, set request.view to all, and match the exact trackingId in the results to obtain its id."
                   }
                 },
                 "required": [
@@ -71693,7 +71737,8 @@
                   "requestId": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 128
+                    "maxLength": 128,
+                    "description": "Canonical request UUID from the id field. Use the authorized helpdesk_requests list operation. Put the tracking ID in request.query, set request.view to all, and match the exact trackingId in the results to obtain its id."
                   }
                 },
                 "required": [
@@ -71727,7 +71772,8 @@
                   "requestId": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 128
+                    "maxLength": 128,
+                    "description": "Canonical request UUID from the id field. Use the authorized helpdesk_requests list operation. Put the tracking ID in request.query, set request.view to all, and match the exact trackingId in the results to obtain its id."
                   }
                 },
                 "required": [
