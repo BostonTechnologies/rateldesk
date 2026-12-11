@@ -5,6 +5,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { assertNoHorizontalOverflow } from './auth';
 import { expectConsentAcknowledged } from '../../tools/ci/mcp-host-browser-acknowledgement.mjs';
 const fixture = 'http://127.0.0.1:18505/fixture';
+const fieldLabel = (label: string) => new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\*?$`);
 async function open(page: Page, path = '/account/integration-credentials?tab=credentials') {
  await page.goto(path, { waitUntil: 'domcontentloaded' });
  await expect(page.getByTestId('integration-credentials-page').or(page.getByTestId('integration-pairing-approval')).first()).toBeVisible();
@@ -254,7 +255,7 @@ async function assertSystemReviewFits(page: Page, name: string, width: number, h
  return dialog;
 }
 async function selectSystemChoice(page: Page, label: string, name: string) {
- const selected = page.getByRole('combobox', { name: label, exact: true });
+ const selected = page.getByRole('combobox', { name: fieldLabel(label) });
  await selected.click();
  const options = page.getByRole('listbox');
  await options.getByRole('option', { name, exact: true }).click();
@@ -290,8 +291,8 @@ for (const theme of ['light', 'dark']) for (const width of [390, 1366, 1920]) {
   await first.getByRole('button', { name: 'View', exact: true }).click();
   let dialog = await assertSystemReviewFits(page, 'Connection configuration', width);
   // A link to Beta never rewrites a saved Alpha mapping.
-  await expect(dialog.getByRole('combobox', { name: 'RatelDesk organization', exact: true })).toHaveValue('Synthetic Alpha');
-  await expect(dialog.getByRole('combobox', { name: 'RatelDesk customer', exact: true })).toHaveText('Synthetic Alpha customer');
+  await expect(dialog.getByRole('combobox', { name: fieldLabel('RatelDesk organization') })).toHaveValue('Synthetic Alpha');
+  await expect(dialog.getByRole('combobox', { name: fieldLabel('RatelDesk customer') })).toHaveValue('Synthetic Alpha customer');
   await expect(dialog.getByTestId('save-system-connection')).toBeVisible();
   await captureTables(page); await page.screenshot({ path: info.outputPath(`systems-configuration-${theme}-${width}.png`), fullPage: false, animations: 'disabled' });
   await dialog.getByRole('button', { name: 'Back to connections', exact: true }).click();
@@ -322,7 +323,7 @@ for (const theme of ['light', 'dark']) for (const width of [390, 1366, 1920]) {
   await expect(panel.getByTestId('system-connection-row')).toHaveCount(1);
   await panel.getByRole('button', { name: 'Continue setup', exact: true }).click();
   dialog = await assertSystemReviewFits(page, 'Systems paired', width);
-  await expect(dialog.getByRole('combobox', { name: 'RatelDesk organization', exact: true })).toHaveValue('Synthetic Beta');
+  await expect(dialog.getByRole('combobox', { name: fieldLabel('RatelDesk organization') })).toHaveValue('Synthetic Beta');
   await expect(dialog.getByTestId('save-system-connection')).toBeDisabled();
   await captureTables(page); await page.screenshot({ path: info.outputPath(`systems-resume-${theme}-${width}.png`), fullPage: false, animations: 'disabled' });
  });
@@ -345,9 +346,9 @@ test('system connection context, interrupted save, durable resume and row-local 
  const panel = page.getByTestId('system-connections-panel');
  await panel.locator('[data-connection-id="pair-awaiting"]').getByRole('button', { name: 'Continue setup', exact: true }).click();
  const dialog = page.getByRole('dialog', { name: 'Systems paired', exact: true });
- await expect(dialog.getByRole('combobox', { name: 'RatelDesk organization', exact: true })).toHaveValue('Synthetic Beta');
+ await expect(dialog.getByRole('combobox', { name: fieldLabel('RatelDesk organization') })).toHaveValue('Synthetic Beta');
  await selectSystemChoice(page, 'NetRatel tenant', 'Synthetic monitoring');
- const connectionName = dialog.getByLabel('Connection name', { exact: true });
+ const connectionName = dialog.getByLabel(fieldLabel('Connection name'));
  await connectionName.fill('Synthetic resumed connection');
  await connectionName.press('Tab');
  await dialog.getByRole('checkbox', { name: 'Run automation — RatelDesk → NetRatel', exact: true }).check();
@@ -370,12 +371,12 @@ test('system connection context, interrupted save, durable resume and row-local 
  await expect(panel.locator(`[data-connection-id="${mappingId}"]`)).toContainText('Synthetic resumed connection');
  await expect(page.getByRole('dialog')).toHaveCount(0);
  await panel.locator(`[data-connection-id="${mappingId}"]`).getByRole('button', { name: 'View', exact: true }).click();
- await expect(page.getByRole('dialog').getByRole('combobox', { name: 'RatelDesk organization', exact: true })).toHaveValue('Synthetic Beta');
+ await expect(page.getByRole('dialog').getByRole('combobox', { name: fieldLabel('RatelDesk organization') })).toHaveValue('Synthetic Beta');
  await page.getByRole('dialog').getByRole('button', { name: 'Back to connections', exact: true }).click();
  await open(page, '/account/integration-credentials?tab=connections&organizationId=unavailable-org');
  await panel.locator('[data-connection-id="mapping-1"]').getByRole('button', { name: 'Add mapping', exact: true }).click();
  await expect(page.getByTestId('connection-organization-hint-error')).toBeVisible();
- await expect(page.getByRole('dialog').getByRole('combobox', { name: 'RatelDesk organization', exact: true })).toHaveValue('');
+ await expect(page.getByRole('dialog').getByRole('combobox', { name: fieldLabel('RatelDesk organization') })).toHaveValue('');
  await expect(page.getByTestId('save-system-connection')).toBeDisabled();
  await page.getByRole('dialog').getByRole('button', { name: 'Back to connections', exact: true }).click();
  const first = panel.locator('[data-connection-id="mapping-1"]'), second = panel.locator('[data-connection-id="mapping-2"]');

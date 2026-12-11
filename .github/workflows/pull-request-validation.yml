@@ -320,7 +320,7 @@ jobs:
         env:
           PLAYWRIGHT_HTML_OUTPUT_DIR: artifacts/e2e/workspace-${{ matrix.suite }}/report
         run: >-
-          npx playwright test --config playwright.${{ matrix.suite }}.config.ts
+          xvfb-run -a npx playwright test --config playwright.${{ matrix.suite }}.config.ts
           --output=artifacts/e2e/workspace-${{ matrix.suite }}/test-results
 
       - name: Verify coordinated automation presentation in all display modes

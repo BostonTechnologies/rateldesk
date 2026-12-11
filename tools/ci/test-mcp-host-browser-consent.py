@@ -49,7 +49,7 @@ class BrowserConsentDiagnosticsTests(unittest.TestCase):
                 "atHome": False, "loginErrorVisible": False, "loginInteractive": "true", "unexpected": secret,
             })))
         fixture = SimpleNamespace(origin="https://desk.fixture.test", email="fixture@example.test",
-            password=secret, organization="synthetic-organization")
+            password=secret, organization="synthetic-organization", organization_name="Synthetic organization name")
         output = io.StringIO()
         with patch.object(lifecycle, "checked", side_effect=failure), redirect_stdout(output):
             with self.assertRaises(lifecycle.CommandFailure) as raised:
@@ -61,7 +61,8 @@ class BrowserConsentDiagnosticsTests(unittest.TestCase):
         self.assertIn('"dialogCount": 0', rendered)
         self.assertIn('"codeRetained": true', rendered)
         self.assertIn('"loginInteractive": true', rendered)
-        for private in (secret, fixture.origin, fixture.email, fixture.organization, "ABCD-EFGH", "unexpected"):
+        for private in (secret, fixture.origin, fixture.email, fixture.organization, fixture.organization_name,
+                        "ABCD-EFGH", "unexpected"):
             self.assertNotIn(private, rendered)
 
     def test_untrusted_strings_and_invalid_observation_types_are_not_published(self):

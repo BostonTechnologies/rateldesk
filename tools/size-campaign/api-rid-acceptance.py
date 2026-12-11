@@ -2,7 +2,7 @@
 """Build matched-source API images and exercise them on the native Linux architecture.
 
 This optional campaign gate never pushes images or changes a release. The control
-uses an immutable old Dockerfile with the candidate source, version and timestamp.
+uses the historical Dockerfile's build layout with common base images and candidate source.
 """
 
 from __future__ import annotations
@@ -30,11 +30,27 @@ from inventory import inventory_directory
 ROOT = Path(__file__).resolve().parents[2]
 BASELINE_DOCKERFILE_REVISION = "59248cacce44ad33a1c3367f0eb000e8705e072b"
 ARCHITECTURES = {"amd64": ("x86_64", "linux-x64", 62), "arm64": ("aarch64", "linux-arm64", 183)}
+DOTNET_BASE_STAGE = re.compile(
+    r"^(FROM (?:--platform=\S+ )?)(mcr\.microsoft\.com/dotnet/(?:sdk|aspnet):)"
+    r"([0-9]+\.[0-9]+\.[0-9]+)(-\S+)( AS (?:base|build))$", re.MULTILINE,
+)
 
 
 def require(condition: bool, message: str) -> None:
     if not condition:
         raise RuntimeError(message)
+
+
+def align_control_base_images(control: str, candidate: str) -> str:
+    versions = {(match[2], match[4], match[5]): match[3] for match in DOTNET_BASE_STAGE.finditer(candidate)}
+    control_stages = list(DOTNET_BASE_STAGE.finditer(control))
+    require(len(control_stages) == len(versions) == 2 and
+            {(match[2], match[4], match[5]) for match in control_stages} == versions.keys(),
+            "Control and candidate must use matching .NET image families, variants and stages")
+    return DOTNET_BASE_STAGE.sub(
+        lambda match: match[1] + match[2] + versions[(match[2], match[4], match[5])] + match[4] + match[5],
+        control,
+    )
 
 
 def write_json(path: Path, value: object) -> None:
@@ -252,9 +268,12 @@ def main() -> int:
         require(server["OSType"] == "linux" and server["Architecture"] in
                 (args.architecture, ARCHITECTURES[args.architecture][0]), "Docker daemon is not on matching native architecture")
         baseline = output / "baseline.Dockerfile"
-        baseline.write_bytes(subprocess.check_output(
-            ["git", "show", BASELINE_DOCKERFILE_REVISION + ":docker/api/Dockerfile"], cwd=ROOT, timeout=60))
         candidate = ROOT / "docker/api/Dockerfile"
+        historical = subprocess.check_output(
+            ["git", "show", BASELINE_DOCKERFILE_REVISION + ":docker/api/Dockerfile"], cwd=ROOT, timeout=60)
+        baseline.write_text(align_control_base_images(historical.decode(), candidate.read_text(encoding="utf-8")),
+                            encoding="utf-8")
+        report["historicalDockerfileSha256"] = hashlib.sha256(historical).hexdigest()
         report["dockerfiles"] = {name: hashlib.sha256(path.read_bytes()).hexdigest()
                                  for name, path in (("baseline", baseline), ("candidate", candidate))}
         require(report["dockerfiles"]["baseline"] != report["dockerfiles"]["candidate"], "Candidate Dockerfile equals control")
