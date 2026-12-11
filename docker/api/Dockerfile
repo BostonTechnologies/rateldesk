@@ -5,6 +5,8 @@ ENV ASPNETCORE_URLS=http://+:8222
 # Keep GSS authentication and IANA time zones on the supported glibc runtime.
 # The Alpine legacy hostname resolver can corrupt allocations during concurrent GSS negotiation.
 RUN apt-get update \
+ && apt-get install -y --no-install-recommends --only-upgrade \
+      bsdutils libc-bin libc6 libblkid1 libmount1 libsmartcols1 libuuid1 libzstd1 mount tar util-linux \
  && apt-get install -y --no-install-recommends libgssapi-krb5-2 libicu74 tzdata wget \
  && rm -rf /var/lib/apt/lists/*
 ENV DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=0

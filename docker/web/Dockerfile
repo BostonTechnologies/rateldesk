@@ -2,8 +2,9 @@
 FROM mcr.microsoft.com/dotnet/aspnet:10.0.16-alpine3.24 AS base
 WORKDIR /app
 ENV ASPNETCORE_URLS=http://+:8111
-# Enable full globalization support (ICU) for culture-sensitive components
-RUN apk add --no-cache icu-libs
+# Service the Alpine runtime and enable globalization for culture-sensitive components.
+RUN apk upgrade --no-cache busybox busybox-binsh ssl_client \
+ && apk add --no-cache icu-libs
 # Keep the common ICU layer shared with HTTP MCP; ticket filters also need IANA zones.
 RUN apk add --no-cache tzdata
 ENV DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=0
