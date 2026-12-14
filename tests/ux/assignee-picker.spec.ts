@@ -233,6 +233,7 @@ test('change detail uses the shared implementor selector with deferred saving', 
 test('bulk selection requires explicit Assign after choosing', async ({ page, request }) => {
   await grid(page);
   await page.getByRole('row').filter({ hasText: 'UX-146' }).getByRole('checkbox').check();
+  await page.getByRole('button', { name: /^Bulk actions/ }).click();
   const chooser = page.getByRole('button', { name: /^Choose bulk assignee:/ });
   await chooser.click(); await search(page).fill('late@');
   await page.getByRole('option', { name: /Zulu/ }).click();

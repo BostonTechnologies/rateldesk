@@ -397,3 +397,11 @@ test('Task Tenant is visible by default, filters at the server and restores with
   await expect(page.getByRole('button', { name: 'Remove tenant Other synthetic tenant', exact: true })).toBeVisible();
   expect((await (await request.get(`${fixture}/state`)).json()).mutations).toEqual([]);
 });
+
+import { verifyBulkSelection } from './bulk-selection';
+for (const width of [1440, 1024, 390]) {
+  test(`tasks stationary bulk selection at ${width}`, async ({page, request}) => {
+    await request.get(`${fixture}/premium`);
+    await verifyBulkSelection(page, 'tasks', width);
+  });
+}

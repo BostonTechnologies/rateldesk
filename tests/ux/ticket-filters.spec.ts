@@ -454,6 +454,7 @@ test('cancel selected submits exactly one full page and leaves the remaining cha
   await expect(page.getByText('1-25 of 60')).toBeVisible();
   await page.locator('thead input[type=checkbox]').check();
   await expect(page.getByText('25 selected', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /^Bulk actions/ }).click();
   await page.locator('.helpdesk-bulk-action-picker').click();
   await page.getByRole('option', { name: 'Cancel selected' }).click();
   await page.getByRole('button', { name: 'Run', exact: true }).click();
@@ -478,6 +479,7 @@ test('cancel selected moves off an emptied last page and keeps search and sort',
   await expect(page.getByText('51-60 of 60')).toBeVisible();
   await page.locator('thead input[type=checkbox]').check();
   await expect(page.getByText('10 selected', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /^Bulk actions/ }).click();
   await page.locator('.helpdesk-bulk-action-picker').click();
   await page.getByRole('option', { name: 'Cancel selected' }).click();
   await page.getByRole('button', { name: 'Run', exact: true }).click();
@@ -497,6 +499,7 @@ test('cancel selected retains the conflicted row and explanation after cancellin
   await rows.nth(0).check();
   await rows.nth(1).check();
   await request.get(fixture + '/row?id=row-1&lifecycle=3');
+  await page.getByRole('button', { name: /^Bulk actions/ }).click();
   await page.locator('.helpdesk-bulk-action-picker').click();
   await page.getByRole('option', { name: 'Cancel selected' }).click();
   await page.getByRole('button', { name: 'Run', exact: true }).click();
@@ -538,3 +541,10 @@ test('failed implementation requires an explanation and works at native 200% zoo
 
 // Opt-in geometry and synthetic screenshots for the owner table inventory.
 test.afterEach(async ({ page }) => { await captureTables(page); });
+
+import { verifyBulkSelection } from './bulk-selection';
+for (const module of ['incidents', 'requests', 'changes']) for (const width of [1440, 1024, 390]) {
+ test(`${module} stationary bulk selection at ${width}`, async ({page}) => {
+  await verifyBulkSelection(page, module, width);
+ });
+}

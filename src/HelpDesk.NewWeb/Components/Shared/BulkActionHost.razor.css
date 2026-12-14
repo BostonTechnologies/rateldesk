@@ -1,0 +1,18 @@
+.bulk-slot { flex: none; white-space: nowrap; }
+.bulk-count {
+    display: inline-block;
+    width: 3.5ch;
+    margin-inline-start: .45rem;
+    border-radius: 4px;
+    background: var(--mud-palette-action-default-hover);
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+}
+.bulk-unit { display: none; }
+.bulk-options { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .75rem; }
+.bulk-options ::deep > :only-child, .bulk-options ::deep > .bulk-wide { grid-column: 1 / -1; }
+@media (max-width: 600px) {
+    .bulk-label { display: none; }
+    .bulk-count { margin: 0; }
+    .bulk-options { grid-template-columns: minmax(0, 1fr); }
+}

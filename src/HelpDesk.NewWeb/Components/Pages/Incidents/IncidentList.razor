@@ -1,3 +1,4 @@
+@using Microsoft.AspNetCore.Components.Sections
 @using HelpDesk.NewWeb.Services
 @implements IDisposable
 @using Helpdesk.Shared.Services
@@ -19,6 +20,7 @@
     <MudStack Row="true" AlignItems="AlignItems.Center" Class="helpdesk-page-header">
         <MudText Typo="Typo.h4" HtmlTag="h1" Class="helpdesk-page-title">Incidents</MudText>
         <MudSpacer />
+        <SectionOutlet SectionId="bulkSlot" />
         <MudTooltip Text="Historic">
             <MudIconButton Icon="@Icons.Material.Filled.History"
                            Color="@(filters.View == "historic" ? Color.Primary : Color.Default)"
@@ -38,7 +40,7 @@
     <TicketTable TTicket="IncidentDto"
                  @key="tableKey"
                  InitialPage="@(filters.Page - 1)" PageSize="filters.PageSize" QueryError="@queryError"
-                 @ref="_table"
+                 @ref="_table" BulkSlot="bulkSlot"
                  TicketType="incidents"
                  CanTransferSelection="@(_selected.Count > 0 && _selected.All(item => TicketQueueActions.CanTransfer(accessProfile, "incident", item.OrganizationId, item.AssignedSupportGroupId)))"
                  BulkQueueRequested="MoveSelectedToQueueAsync"
@@ -90,6 +92,7 @@
 </div>
 
 @code {
+    private readonly object bulkSlot = new();
     private CurrentUserAccessProfile? accessProfile;
     private readonly HashSet<string> deniedStateWrites = new(StringComparer.Ordinal);
     private void RememberStateWriteDenial(string id) { if (!disposed) deniedStateWrites.Add(id); }

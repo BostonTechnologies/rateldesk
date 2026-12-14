@@ -22,6 +22,19 @@
     <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-2">
         <MudText Typo="Typo.h6" HtmlTag="h1">Tasks</MudText>
         <MudSpacer />
+        <BulkActionHost Count="_selected.Count" Context="panel" SelectionKey="@(string.Join("|", _selected.Select(task => task.Id).Order()))"
+                        Disabled="@(bulkBusy || rowActionBusy || !(CanBulkOperate || CanCloseSelection))">
+            @if (CanCloseSelection)
+            {
+                <MudButton Size="Size.Small" OnClick="() => panel.RunAsync(() => CloseTasksAsync(_selected))">Close selected</MudButton>
+            }
+            <MudButton Variant="Variant.Outlined" Size="Size.Small" Disabled="@(bulkBusy || !CanBulkOperate)" OnClick="() => panel.RunAsync(BulkStartAsync)">Bulk Start</MudButton>
+            <MudButton Variant="Variant.Filled" Color="Color.Success" Size="Size.Small" Disabled="@(bulkBusy || !CanBulkOperate)" OnClick="() => panel.RunAsync(BulkCompleteAsync)">Bulk Complete</MudButton>
+            @if (profile?.HasPermission("Request.Execute") == true || isAdmin)
+            {
+                <MudButton Variant="Variant.Filled" Color="Color.Warning" Size="Size.Small" Disabled="@(bulkBusy || !CanBulkOperate)" OnClick="() => panel.RunAsync(BulkRetryAsync)">Bulk Retry</MudButton>
+            }
+        </BulkActionHost>
         <MudTooltip Text="Historic">
             <MudIconButton aria-label="Show historic tasks" Icon="@Icons.Material.Filled.History"
                            Color="@(historicOnly ? Color.Primary : Color.Default)"
@@ -58,25 +71,6 @@
 </MudGrid></details>
     @if (loadError is not null) { <MudAlert Severity="Severity.Error">@loadError <MudButton OnClick="Reload">Retry</MudButton></MudAlert> }
 
-
-    @if (_selected.Count > 0)
-    {
-        <MudPaper Class="pa-2 mb-2" Outlined="true">
-            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
-                <MudText Typo="Typo.body2">@_selected.Count selected</MudText>
-                @if (_selected.Count <= 50 && _selected.All(CanClose))
-                {
-                    <MudButton Size="Size.Small" OnClick="() => CloseTasksAsync(_selected)">Close selected</MudButton>
-                }
-                <MudButton Variant="Variant.Outlined" Size="Size.Small" Disabled="@(bulkBusy || !CanBulkOperate)" OnClick="BulkStartAsync">Bulk Start</MudButton>
-                <MudButton Variant="Variant.Filled" Color="Color.Success" Size="Size.Small" Disabled="@(bulkBusy || !CanBulkOperate)" OnClick="BulkCompleteAsync">Bulk Complete</MudButton>
-                @if (profile?.HasPermission("Request.Execute") == true || isAdmin)
-                {
-                    <MudButton Variant="Variant.Filled" Color="Color.Warning" Size="Size.Small" Disabled="@(bulkBusy || !CanBulkOperate)" OnClick="BulkRetryAsync">Bulk Retry</MudButton>
-                }
-            </MudStack>
-        </MudPaper>
-    }
 
     <MudTable T="RequestTaskListItemDto"
               @ref="_table"
@@ -231,6 +225,7 @@
     private bool CanClaim(RequestTaskListItemDto task) => profile?.HasRestrictedWorkforceAccess == true &&
         task.Type == RequestTaskType.Manual && task.AssignedToId is null && task.AdministrativeClosureReason is null &&
         task.Status is (RequestTaskStatus.Pending or RequestTaskStatus.InProgress) && CanOperate(task);
+    private bool CanCloseSelection => _selected.Count is > 0 and <= 50 && _selected.All(CanClose);
     private bool CanBulkOperate => _selected.Count > 0 && _selected.All(CanOperate);
 
     [SupplyParameterFromQuery(Name = "search")]
