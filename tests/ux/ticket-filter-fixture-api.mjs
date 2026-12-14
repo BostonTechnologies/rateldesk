@@ -86,6 +86,17 @@ http.createServer(async (req,res) => {
   res.writeHead(204);
   return res.end();
  }
+ const bulk = url.pathname.match(/^\/api\/v1\/(incidents|requests)\/bulk\/(state|close|delete|marketing-spam)$/);
+ if (req.method === 'POST' && bulk) {
+  let raw = '';
+  for await (const chunk of req) raw += chunk;
+  const body = JSON.parse(raw);
+  if (permissionMode !== 'admin' || fault === 'deny-bulk') return reply({},403);
+  mutations.push({path:url.pathname,body});
+  if (bulk[2] === 'close') return reply(body.selection.map(item => ({id:item.id,outcome:'closed'})));
+  for (const row of rows.filter(row => body.ids.includes(row.id))) row.state = body.newState ?? 6;
+  return reply({updated:body.ids.length,blocked:[]});
+ }
  const claim = url.pathname.match(/^\/api\/v1\/ticket-queues\/incident\/(row-\d+)\/claim$/);
  if (claim && req.method === 'POST') {
   const row = rows.find(ticket => ticket.id === claim[1] && ticket.assignedSupportGroupId === 'app-vendor');

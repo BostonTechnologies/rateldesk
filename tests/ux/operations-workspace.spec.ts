@@ -405,3 +405,26 @@ for (const width of [1440, 1024, 390]) {
     await verifyBulkSelection(page, 'tasks', width);
   });
 }
+
+for (const action of ['Start', 'Complete', 'Retry', 'Close']) {
+  test('task bulk ' + action + ' posts only the selected task', async ({page, request}) => {
+    await request.get(fixture + '/premium');
+    await ready(page, '/tasks');
+    const first = page.locator('.task-workspace tbody input[type=checkbox]').first();
+    await first.check();
+    await page.getByRole('button', {name:'Bulk actions, 1 selected'}).click();
+    await page.locator('.bulk-options').getByRole('button', {name:action === 'Close' ? 'Close selected' : 'Bulk '+action}).click();
+    if (action === 'Close') {
+      await page.getByRole('textbox',{name:/Reason/}).fill('Synthetic closure');
+      await page.getByRole('button',{name:'Confirm closure'}).click();
+      await page.getByRole('button',{name:'Done'}).click();
+    }
+    await expect.poll(async () => (await (await request.get(fixture + '/state')).json()).mutations).toEqual([
+      expect.objectContaining({
+        path:'/api/v1/request-tasks/bulk/' + action.toLowerCase(),
+        body:action === 'Close' ? {reason:'Synthetic closure',selection:[{id:'task-0',stateVersion:0}]} : {ids:['task-0']}
+      })
+    ]);
+    await expect(first).not.toBeChecked();
+  });
+}

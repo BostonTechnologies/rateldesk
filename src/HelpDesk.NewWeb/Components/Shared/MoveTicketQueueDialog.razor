@@ -5,7 +5,7 @@
 <MudDialog>
     <DialogContent>
         <TicketQueuePicker Module="@Module" OrganizationId="@OrganizationId" Label="Destination queue"
-                           Placeholder="Choose a queue" Transfer="true" AutoFocus="true" Disabled="saving"
+                           Placeholder="Choose a queue" Transfer="true" Disabled="saving"
                            Value="@(destination is null ? null : destination.Id ?? TicketQueuePicker.MainQueue)"
                            SelectionChanged="SelectDestination" />
         <MudSelect T="QueueAssigneeAction" @bind-Value="action" Label="Individual assignee" Dense="true" Disabled="saving">

@@ -11,7 +11,7 @@
                      Value="selected" ValueChanged="Choose" SearchFunc="Search" ToStringFunc="@(item => item is null ? "" : ItemLabel(item))"
                      Variant="Variant.Outlined" Margin="@Margin" Dense="true" Required="@Required"
                      Disabled="@(Disabled || string.IsNullOrWhiteSpace(LookupUrl) || (LockWhenSingle && totalEligible == 1 && selected is not null))"
-                     ReadOnly="choosing" AutoFocus="AutoFocus"
+                     ReadOnly="choosing"
                      Clearable="@(Clearable && (!LockWhenSingle || totalEligible != 1))" ResetValueOnEmptyText="true"
                      CoerceValue="false" DebounceInterval="250" PopoverClass="compact-filter-options" MaxHeight="280" MinCharacters="0" MaxItems="50" MaxLength="200"
                      Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.Search" ShowProgressIndicator="true"
@@ -52,7 +52,6 @@
     [Parameter] public bool Clearable { get; set; } = true;
     [Parameter] public bool Required { get; set; }
     [Parameter] public bool Disabled { get; set; }
-    [Parameter] public bool AutoFocus { get; set; }
     [Parameter] public bool LoadOnOpen { get; set; }
     [Parameter] public Func<string, TItem>? UnavailableSelection { get; set; }
     [Parameter] public string? HydrationFailureMessage { get; set; }

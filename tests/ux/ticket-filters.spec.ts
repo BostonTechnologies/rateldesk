@@ -588,3 +588,71 @@ for (const module of ['incidents','requests','changes']) {
   ]);
  });
 }
+
+for (const module of ['incidents', 'requests']) {
+ test(module + ' denies a bulk state change without losing selection, then retries', async ({page,request})=>{
+  await page.goto('/'+module+'?sort=trackingId&descending=false');
+  await page.locator('tbody input[type=checkbox]').first().check();
+  const trigger = page.getByRole('button',{name:'Bulk actions, 1 selected'});
+  for (const mode of ['deny-bulk','']) {
+   await request.get(fixture+'/fault?mode='+mode);
+   await trigger.click();
+   await page.locator('.helpdesk-bulk-state-picker').click();
+   await page.getByRole('option',{name:'InProgress',exact:true}).click();
+   await page.locator('.bulk-options').getByRole('button',{name:'Update'}).click();
+   if (mode) {
+    await expect(page.getByText('Bulk update failed')).toBeVisible();
+    await expect(trigger).toBeEnabled();
+   }
+  }
+  await expect(page.getByRole('button',{name:'Bulk actions, 0 selected'})).toBeDisabled();
+  expect((await (await request.get(fixture+'/state')).json()).mutations).toEqual([
+    {path:'/api/v1/'+module+'/bulk/state',body:{ids:['row-0'],newState:3,comment:null}}
+  ]);
+ });
+}
+
+for (const [action, endpoint] of [['Delete','delete'],['Mark as Marketing/Spam','marketing-spam']]) {
+ test('incident ' + action + ' requires explicit confirmation', async ({page,request})=>{
+  await page.goto('/incidents?sort=trackingId&descending=false');
+  await page.locator('tbody input[type=checkbox]').first().check();
+  for (const confirm of ['Cancel',action]) {
+   await page.getByRole('button',{name:'Bulk actions, 1 selected'}).click();
+   await page.locator('.helpdesk-bulk-action-picker').click();
+   await page.getByRole('option',{name:action,exact:true}).click();
+   await page.getByRole('button',{name:'Run',exact:true}).click();
+   await page.getByRole('dialog').getByRole('button',{name:confirm,exact:true}).click();
+   if (confirm === 'Cancel') expect((await (await request.get(fixture+'/state')).json()).mutations).toEqual([]);
+  }
+  await expect(page.getByRole('button',{name:'Bulk actions, 0 selected'})).toBeDisabled();
+  expect((await (await request.get(fixture+'/state')).json()).mutations).toEqual([
+    {path:'/api/v1/incidents/bulk/'+endpoint,body:{ids:['row-0']}}
+  ]);
+ });
+}
+
+test('request closure and multi-ticket queue moves keep separate confirmations', async ({page,request})=>{
+ await page.goto('/requests?sort=trackingId&descending=false');
+ const boxes = page.locator('tbody input[type=checkbox]');
+ await boxes.nth(0).check();
+ await boxes.nth(2).check();
+ const trigger = page.getByRole('button',{name:'Bulk actions, 2 selected'});
+ await trigger.click();
+ await page.getByRole('button',{name:'Close selected requests'}).click();
+ await page.getByRole('textbox',{name:/Reason/}).fill('Synthetic closure');
+ await page.getByRole('button',{name:'Confirm closure'}).click();
+ await page.getByRole('button',{name:'Done'}).click();
+ await expect(trigger).toHaveCount(0);
+ await boxes.nth(0).check();
+ await boxes.nth(2).check();
+ await trigger.click();
+ await page.locator('.bulk-options').getByRole('button',{name:'Move to queue'}).click();
+ await page.getByRole('combobox',{name:'Destination queue'}).fill('Infrastructure');
+ await page.getByRole('option',{name:'Infrastructure'}).click();
+ await page.getByRole('button',{name:'Move 2 tickets'}).click();
+ await expect(trigger).toHaveCount(0);
+ const writes = (await (await request.get(fixture+'/state')).json()).mutations;
+ expect(writes.map((x:any)=>x.path)).toEqual(['/api/v1/requests/bulk/close','/api/v1/ticket-queues/request/assignment']);
+ expect(writes[0].body.selection.map((x:any)=>x.id)).toEqual(['row-0','row-2']);
+ expect(writes[1].body.tickets).toEqual([{id:'row-0',expectedVersion:1},{id:'row-2',expectedVersion:0}]);
+});

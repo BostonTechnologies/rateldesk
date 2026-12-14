@@ -2,7 +2,7 @@
 
 <div class="ticket-queue-picker">
     <CreationSearchPicker TItem="TicketQueueOptionDto" LookupUrl="@LookupUrl" Value="@Value"
-                          Label="@Label" Placeholder="@Placeholder" Kind="queues" LoadOnOpen="true" AutoFocus="@AutoFocus" Disabled="@Disabled"
+                          Label="@Label" Placeholder="@Placeholder" Kind="queues" LoadOnOpen="true" Disabled="@Disabled"
                           ItemId="@(queue => queue.Id ?? MainQueue)" ItemLabel="@(queue => queue.Name)"
                           SelectionChanged="@SelectionChanged" />
 </div>
@@ -14,7 +14,6 @@
     [Parameter] public string? Value { get; set; }
     [Parameter] public string Label { get; set; } = "Queue";
     [Parameter] public string Placeholder { get; set; } = "All authorized queues";
-    [Parameter] public bool AutoFocus { get; set; }
     [Parameter] public bool Transfer { get; set; }
     [Parameter] public bool Disabled { get; set; }
     [Parameter] public EventCallback<TicketQueueOptionDto?> SelectionChanged { get; set; }
