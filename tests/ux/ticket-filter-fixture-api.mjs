@@ -1,6 +1,6 @@
 // Synthetic transport for the actual Blazor list. Provider/authorization tests own SQL evidence.
 import http from 'node:http';
-let queries = [], details = [], mutations = [], fault = '', permissionMode = 'admin';
+let queueQueries = [], queries = [], details = [], mutations = [], fault = '', permissionMode = 'admin';
 const createRows = () => Array.from({length: 65}, (_, i) => ({ id: `row-${i}`, title: `Synthetic ticket ${i}`, subject: `Synthetic ticket ${i}`,
   trackingId: `SYN-${String(i).padStart(3, '0')}`, description: 'Synthetic fixture', organizationId: i % 2 ? 'org-b' : 'org-a',
   assignedSupportGroupId: i % 3 === 0 ? 'app-vendor' : null,
@@ -28,8 +28,13 @@ http.createServer(async (req,res) => {
  const url = new URL(req.url, 'http://127.0.0.1'); const q = url.searchParams;
  const reply = (body,status=200) => {res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(body));};
  if (url.pathname === '/fixture/health') return reply({ok:true});
- if (url.pathname === '/fixture/reset') { queries=[];details=[];mutations=[];fault='';permissionMode='admin';rows=createRows();return reply({ok:true}); }
- if (url.pathname === '/fixture/state') return reply({queries,details,mutations,rows});
+ if (url.pathname === '/fixture/reset') { queueQueries=[];queries=[];details=[];mutations=[];fault='';permissionMode='admin';rows=createRows();return reply({ok:true}); }
+ if (url.pathname === '/fixture/state') return reply({queries,details,mutations,rows,queueQueries});
+ if (url.pathname === '/fixture/long-queue') {
+  rows[0].assignedSupportGroupName='RegionalSupportTeam'.repeat(6);
+  rows[0].title=rows[0].subject='VeryLongTicketSubject'.repeat(8);
+  return reply(rows[0]);
+ }
  if (url.pathname === '/fixture/customer-layout') {
   rows.forEach((row,i)=>{
    const customer=layoutCustomers[i%layoutCustomers.length];
@@ -64,6 +69,10 @@ http.createServer(async (req,res) => {
  if(url.pathname==='/api/v1/auth/me') return reply({isAuthenticated:true,name:'Synthetic operator',email:'Synthetic operator',userId:'filter-operator',customerId:null,primaryOrganizationId:null,primaryOrganizationName:null,isHelpdeskAdmin:permissionMode!=='reader',roleBundles:permissionMode==='reader'?[]:['HelpdeskAdmin'],permissions:permissionMode==='reader'?['Incident.Read','Request.Read','Change.Read']:[],allowedOrganizationIds:['org-a','org-b'],managedOrganizationIds:[]});
  if(url.pathname==='/api/v1/branding') return reply({applicationName:'RatelDesk'});
  if (/^\/api\/v1\/ticket-queues\/(incident|request|change)\/?$/.test(url.pathname)) {
+  queueQueries.push(url.search);
+  if (fault === 'queue-denied') return reply({error:'Internal fixture detail'},403);
+  if (fault === 'queue-empty') return reply({items:[],totalEligible:0,hasMore:false});
+  if (q.get('q') === 'Application') await new Promise(resolve=>setTimeout(resolve,650));
   const queues = [{id:'app-vendor',name:'Application Vendor'}];
   if (permissionMode !== 'vendor' && q.get('transfer') === 'true') queues.push({id:'infrastructure',name:'Infrastructure'});
   if (permissionMode !== 'vendor') queues.unshift({id:null,name:'Main Queue'});
@@ -75,6 +84,8 @@ http.createServer(async (req,res) => {
   let raw = '';
   for await (const chunk of req) raw += chunk;
   const body = JSON.parse(raw);
+  if (fault === 'queue-conflict') return reply({error:'Internal fixture detail'},409);
+  if (fault === 'transfer-denied') return reply({error:'Internal fixture detail'},403);
   const selection = body.tickets.map(ticket => ({ request: ticket, row: rows.find(row => row.id === ticket.id) }));
   if (selection.some(item => !item.row || item.row.queueAssignmentVersion !== item.request.expectedVersion)) return reply({}, 409);
   mutations.push({ path: url.pathname, body });
@@ -185,6 +196,7 @@ http.createServer(async (req,res) => {
   }
   row.state=body.newState??body.NewState;return reply(lost?{error:'Synthetic lost state response after commit'}:{id:row.id,state:row.state},lost?503:200);
  }
+ if (url.pathname.endsWith('/peek')) return reply({text:'Please help with my laptop configuration.',from:'requester@example.test'});
  const detail=url.pathname.match(/^\/api\/v1\/(incidents|requests|changes)\/(row-\d+)$/);
  if(detail) {
   const row=rows.find(r=>r.id===detail[2]);

@@ -270,9 +270,22 @@ public sealed partial class McpGatewayRealAccessPipelineTests
         Assert.Equal(expected, await harness.QueueEffectsAsync("queue-visible"));
         Assert.Equal((1L, "app-escalation", 1), Assert.Single(await harness.QueueEffectsAsync("queue-linked")));
 
-        Task<HttpResponseMessage> MoveAsync(string destination, TicketQueueSelectionDto[] selected) =>
+        using var replace = await MoveAsync("app-vendor", [new("queue-visible", 3)], QueueAssigneeAction.Replace, "owner");
+        Assert.Equal(HttpStatusCode.NoContent, replace.StatusCode);
+        using var keep = await MoveAsync("app-escalation", [new("queue-visible", 4)]);
+        Assert.Equal(HttpStatusCode.NoContent, keep.StatusCode);
+        var retained = await harness.GetAsync<IncidentDto>(execution, "/api/v1/incidents/queue-visible");
+        Assert.Equal("owner", retained.Body!.AssignedToId);
+        using var clear = await MoveAsync("app-vendor", [new("queue-visible", 5)], QueueAssigneeAction.Clear);
+        Assert.Equal(HttpStatusCode.NoContent, clear.StatusCode);
+        var cleared = await harness.GetAsync<IncidentDto>(execution, "/api/v1/incidents/queue-visible");
+        Assert.Null(cleared.Body!.AssignedToId);
+        Assert.Equal(6, cleared.Body.QueueAssignmentVersion);
+
+        Task<HttpResponseMessage> MoveAsync(string destination, TicketQueueSelectionDto[] selected,
+            QueueAssigneeAction action = QueueAssigneeAction.Keep, string? assignee = null) =>
             harness.SendAsync(execution, HttpMethod.Post, "/api/v1/ticket-queues/incident/assignment",
-                new AssignTicketQueueDto(selected, destination, QueueAssigneeAction.Keep, null, "Synthetic handoff"));
+                new AssignTicketQueueDto(selected, destination, action, assignee, "Synthetic handoff"));
     }
 
     [Theory]

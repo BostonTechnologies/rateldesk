@@ -160,6 +160,8 @@ test('read-only grids expose assignment without candidate lookup', async ({ page
     await grid(page, module);
     await expect(trigger(page)).toHaveCount(0);
     await expect(page.locator('.assignee-current')).toBeVisible();
+    await expect(page.getByRole('button', {name:'Move to queue'})).toHaveCount(0);
+    await expect(page.getByRole('button', {name:/^Bulk actions/})).toBeDisabled();
   }
   expect((await (await request.get(`${fixture}/state`)).json()).searches).toHaveLength(0);
 });
@@ -191,6 +193,10 @@ test('incident detail selection follows Save and Cancel', async ({ page, request
   await page.getByRole('option', { name: /Zulu/ }).click();
   await expect(trigger(page)).toHaveAccessibleName(/Zulu/);
   expect((await (await request.get(`${fixture}/state`)).json()).saves).toHaveLength(0);
+  await page.getByRole('button', { name: 'Move to queue', exact: true }).click();
+  await expect(page.getByText(/Save or revert your ticket edits/)).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(trigger(page)).toHaveAccessibleName(/Zulu/);
   await page.getByRole('button', { name: 'Revert', exact: true }).click();
   await expect(trigger(page)).toHaveAccessibleName(/Unassigned/);
   await trigger(page).click(); await search(page).fill('late@');
@@ -230,11 +236,11 @@ test('change detail uses the shared implementor selector with deferred saving', 
   await noError(page);
 });
 
-test('bulk selection requires explicit Assign after choosing', async ({ page, request }) => {
-  await grid(page);
+for (const module of ['incidents','requests','changes']) test(module + ' bulk selection requires explicit Assign after choosing', async ({ page, request }) => {
+  await grid(page, module);
   await page.getByRole('row').filter({ hasText: 'UX-146' }).getByRole('checkbox').check();
   await page.getByRole('button', { name: /^Bulk actions/ }).click();
-  const chooser = page.getByRole('button', { name: /^Choose bulk assignee:/ });
+  const chooser = page.getByRole('button', { name: /^Choose bulk (assignee|implementor):/ });
   await chooser.click(); await search(page).fill('late@');
   await page.getByRole('option', { name: /Zulu/ }).click();
   expect((await (await request.get(`${fixture}/state`)).json()).saves).toHaveLength(0);
