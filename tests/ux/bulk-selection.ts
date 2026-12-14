@@ -55,7 +55,7 @@ export async function verifyBulkSelection(page: Page, module: string, width: num
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await trigger.press('Enter');
   await expect(page.locator('.bulk-options')).toBeVisible();
-  await page.keyboard.press('Escape');
+  await page.getByRole('dialog').getByRole('button', {name:'Close', exact:true}).press('Escape');
   await expect(page.locator('.bulk-options')).toHaveCount(0);
   await expect(trigger).toBeFocused();
   await expect(page.locator('#blazor-error-ui')).not.toBeVisible();

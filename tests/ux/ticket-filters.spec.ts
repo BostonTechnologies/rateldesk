@@ -457,6 +457,7 @@ test('cancel selected submits exactly one full page and leaves the remaining cha
   await page.locator('.helpdesk-bulk-action-picker').click();
   await page.getByRole('option', { name: 'Cancel selected' }).click();
   await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(page.locator('.bulk-options')).toHaveCount(0);
   const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText('Cancel 25 selected changes?');
   await dialog.getByRole('button', { name: 'Confirm cancellation' }).dblclick();
@@ -482,6 +483,7 @@ test('cancel selected moves off an emptied last page and keeps search and sort',
   await page.locator('.helpdesk-bulk-action-picker').click();
   await page.getByRole('option', { name: 'Cancel selected' }).click();
   await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(page.locator('.bulk-options')).toHaveCount(0);
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: 'Confirm cancellation' }).click();
   await dialog.getByRole('button', { name: 'Done' }).click();
@@ -502,6 +504,7 @@ test('cancel selected retains the conflicted row and explanation after cancellin
   await page.locator('.helpdesk-bulk-action-picker').click();
   await page.getByRole('option', { name: 'Cancel selected' }).click();
   await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(page.locator('.bulk-options')).toHaveCount(0);
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('textbox', { name: 'Explanation' }).fill('Synthetic shared explanation');
   await dialog.getByRole('button', { name: 'Confirm cancellation' }).click();
@@ -509,7 +512,11 @@ test('cancel selected retains the conflicted row and explanation after cancellin
   await expect(dialog.getByText(/SYN-001.*Review the current change/)).toBeVisible();
   await dialog.getByRole('button', { name: 'Done' }).click();
   await expect(page.getByText('1 selected', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /^Bulk actions/ }).click();
+  await page.locator('.helpdesk-bulk-action-picker').click();
+  await page.getByRole('option', { name: 'Cancel selected' }).click();
   await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(page.locator('.bulk-options')).toHaveCount(0);
   await expect(dialog.getByRole('textbox', { name: 'Explanation' })).toHaveValue('Synthetic shared explanation');
   await dialog.getByRole('button', { name: 'Dismiss' }).click();
   await expect(page.getByText('1-25 of 59')).toBeVisible();
