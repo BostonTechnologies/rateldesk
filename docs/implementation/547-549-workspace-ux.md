@@ -1,6 +1,6 @@
 # Workspace actions, email preview and queues
 
-[Implementation and check results](https://github.com/BostonTechnologies/rateldesk/pull/550) · 14 December 2026
+[Implementation and check results](https://github.com/BostonTechnologies/RatelDesk/pull/550) · 14 December 2026
 
 ## Applicability
 
@@ -13,7 +13,7 @@
 
 ## Synthetic comparisons
 
-The earlier build uses [the starting main revision](https://github.com/BostonTechnologies/rateldesk/commit/208c74478066993a05f3a2db6a5025bed7951883).
+The earlier build uses [the starting main revision](https://github.com/BostonTechnologies/RatelDesk/commit/208c74478066993a05f3a2db6a5025bed7951883).
 Both builds use the same loopback data. The version badge predates release preparation.
 Each pair shows one selected incident, a pause over the subject, or the same saved ticket.
 The panel images show a separate deliberate activation.
@@ -35,7 +35,7 @@ The panel images show a separate deliberate activation.
 
 ## Acceptance ledger
 
-### [#547](https://github.com/BostonTechnologies/rateldesk/issues/547) · Stationary selection
+### [#547](https://github.com/BostonTechnologies/RatelDesk/issues/547) · Stationary selection
 
 The previous table toolbar, request closure button and task toolbar inserted content above the results.
 The header now reserves one button. It opens a dialog only on activation. Selection changes invalidate the open dialog.
@@ -43,14 +43,14 @@ The header now reserves one button. It opens a dialog only on activation. Select
 - [Geometry checks](../../tests/ux/bulk-selection.ts) compare the header, first visible row, pager and scroll offsets within one CSS pixel for one, multiple, all 25, none, rapid changes and a scrolled selection. Widths are 1440, 1024 and 390. [Native zoom](../../tests/ux/native-zoom.spec.ts) uses Chromium's zoom API.
 - [Ticket checks](../../tests/ux/ticket-filters.spec.ts) cover confirmation, cancellation, denied state changes, partial cancellation, paging, queue moves and request closure. [Tasks](../../tests/ux/operations-workspace.spec.ts) check the submitted IDs and action. [Assignment checks](../../tests/ux/assignee-picker.spec.ts) require explicit submission and check read-only access.
 
-### [#548](https://github.com/BostonTechnologies/rateldesk/issues/548) · Deliberate email preview
+### [#548](https://github.com/BostonTechnologies/RatelDesk/issues/548) · Deliberate email preview
 
 The entire subject previously started an email lookup. Its link now follows the ticket and preserves the return URL.
 A 300 ms mouse dwell on the eye or explicit activation opens the existing isolated renderer.
 [Browser checks](../../tests/ux/email-display.spec.ts) inspect lookup traffic, pointer sweeps, hover, keyboard, touch, dismissal, denial, original and plain text, sanitization and iframe Escape.
 The ticket tests also change rows and filter the open preview out of the results.
 
-### [#549](https://github.com/BostonTechnologies/rateldesk/issues/549) · Shared queue assignment
+### [#549](https://github.com/BostonTechnologies/RatelDesk/issues/549) · Shared queue assignment
 
 The standalone queue row is gone. Both entry points use the persisted ticket and version. Save or revert edits before moving or claiming.
 The filter can show all authorized queues. Main Queue is an explicit destination. Choosing a candidate leaves the ticket untouched until confirmation.
