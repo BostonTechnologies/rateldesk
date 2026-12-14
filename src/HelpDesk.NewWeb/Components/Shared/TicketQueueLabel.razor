@@ -7,8 +7,9 @@
 <div class="queue-selector @(Full ? "queue-full" : null)" @onclick:stopPropagation="true" @onkeydown:stopPropagation="true">
     @if (TicketQueueActions.CanTransfer(Access, Module, OrganizationId, GroupId))
     {
+        @* Keep the invoking control focusable for dialog dismissal. CanStart blocks repeat activation. *@
         <button type="button" class="queue-choice" aria-haspopup="dialog" aria-label="@(Full ? $"Choose queue: {DisplayName}" : "Move to queue")"
-                title="@($"Move to queue · {DisplayName}")" disabled="@(Busy || busy)" @onclick="MoveAsync">
+                title="@($"Move to queue · {DisplayName}")" disabled="@Busy" aria-disabled="@(busy ? "true" : null)" @onclick="MoveAsync">
             @Label
             @if (!Full) { <MudIcon Icon="@Icons.Material.Outlined.ExpandMore" Size="Size.Small" /> }
         </button>
