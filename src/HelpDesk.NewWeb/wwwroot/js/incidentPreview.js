@@ -14,6 +14,25 @@ export function watch(anchor, id, receiver) {
         receiver.invokeMethodAsync('ClosePreview', restore);
     };
     current = { id, close, controller };
+    // The original email expands asynchronously. Keep the portal inside the
+    // viewport so entering it never scrolls the document and dismisses it.
+    const fit = () => {
+        if (current?.id !== id) return;
+        const body = document.getElementById(id);
+        if (!body) { requestAnimationFrame(fit); return; }
+        const popover = body.closest('.incident-preview-popover');
+        if (!popover) return;
+        const bounds = anchor.getBoundingClientRect();
+        const below = window.innerHeight - bounds.bottom;
+        const above = bounds.top;
+        const openAbove = below < 300 && above > below;
+        const available = Math.max(120, (openAbove ? above : below) - 24);
+        popover.style.setProperty('--preview-left', bounds.left + 'px');
+        popover.style.setProperty('--preview-height', available + 'px');
+        popover.style.setProperty('--preview-top', (openAbove ? bounds.top - Math.min(600, available) - 16 : bounds.bottom) + 'px');
+    };
+    fit();
+    window.addEventListener('resize', fit, options);
     document.addEventListener('pointerdown', e => {
         if (!inside(e.target) && !anchor.contains(e.target)) close(false);
     }, options);

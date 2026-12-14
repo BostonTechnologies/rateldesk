@@ -1335,6 +1335,20 @@ h1[tabindex="-1"]:focus
     .ticket-state-popover { left: 12px !important; }
 }
 
+.incident-preview-popover { z-index: calc(var(--mud-zindex-appbar) + 2) !important; }
+
+@media (min-width: 701px) {
+    .incident-preview-popover:not([data-email-css-zoom="true"]) {
+        position: fixed !important;
+        top: var(--preview-top, 8px) !important;
+        left: clamp(8px, var(--preview-left, 8px), calc(100vw - 624px)) !important;
+        transform: none !important;
+    }
+    .incident-preview-popover:not([data-email-css-zoom="true"]) .incident-preview-body {
+        max-height: min(600px, var(--preview-height, calc(100dvh - 32px)));
+    }
+}
+
 /* MudPopover renders its portal outside CSS isolation. Bound the email preview
    independently of a narrow table cell's horizontal anchor position. */
 @media (max-width: 700px)
