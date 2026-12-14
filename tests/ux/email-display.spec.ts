@@ -112,7 +112,10 @@ test.describe('actual Blazor email boundary', () => {
   test('loading, retry and empty are distinct; request detail uses its own plain text API', async ({ page, request }) => {
     await request.get(`${fixture}/mode?value=slow`); await ready(page, '/incidents'); await preview(page).press('Enter');
     await expect(page.getByRole('status').filter({ hasText: 'Loading content' })).toBeVisible();
-    await preview(page).press('Escape'); await request.get(`${fixture}/mode?value=failure`); await preview(page).click();
+    await expect(page.getByRole('button', { name: 'Close preview' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await request.get(`${fixture}/mode?value=failure`); await preview(page).click();
     await expect(page.getByRole('alert').filter({ hasText: 'Unable to load this content' })).toBeVisible();
     await request.get(`${fixture}/mode?value=empty`); await page.getByRole('button', { name: 'Retry', exact: true }).click();
     await expect(page.getByText('No content available.', { exact: true })).toBeVisible();
@@ -144,8 +147,10 @@ test('triage sweeps, link focus and brief passes never fetch mail', async ({page
     await page.mouse.move(from.x, from.y);
     await page.mouse.move(to.x, to.y, { steps: 12 });
   }
-  await eye.hover();
-  await subject.hover();
+  const icon = (await eye.boundingBox())!;
+  const link = (await subject.boundingBox())!;
+  await page.mouse.move(icon.x + icon.width / 2, icon.y + icon.height / 2);
+  await page.mouse.move(link.x + 4, link.y + link.height / 2);
   await subject.focus();
   await page.waitForTimeout(450);
   await expect(dialog).toHaveCount(0);
@@ -162,4 +167,26 @@ test('triage sweeps, link focus and brief passes never fetch mail', async ({page
   await expect(dialog).toHaveCount(0);
   await subject.click();
   await expect(page).toHaveURL(/\/incidents\/incidents-1\?returnUrl=%2Fincidents/i);
+});
+
+test.describe('touch preview', () => {
+  test.use({ hasTouch: true, viewport: {width:390,height:844} });
+  test('tap opens one preview and denied responses reveal no email', async ({page,request})=>{
+    await request.get(fixture+'/reset');
+    await request.get(fixture+'/mode?value=denied');
+    await page.goto('/auth/development');
+    await ready(page,'/incidents');
+    await page.addStyleTag({content:':root { --mud-palette-primary:#6868aa; --mud-palette-text-secondary:#547f80; }'});
+    await preview(page).tap();
+    await expect(page.getByRole('alert').filter({hasText:'Unable to load this content'})).toBeVisible();
+    await expect(page.getByText('Internal fixture detail')).toHaveCount(0);
+    await expect(page.locator('iframe[title="Original email content"]')).toHaveCount(0);
+    await page.getByRole('button',{name:'Close preview'}).tap();
+    await expect(preview(page)).toBeFocused();
+    await request.get(fixture+'/mode?value=light');
+    await preview(page).tap();
+    await expect(frame(page).getByText('Readable original foreground')).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(1);
+    await expect(page).toHaveURL(/\/incidents$/);
+  });
 });

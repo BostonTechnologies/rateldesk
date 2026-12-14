@@ -19,7 +19,7 @@
              @onclick:stopPropagation="true">
             <div class="incident-preview-heading">
                 <strong>Email preview</strong>
-                <button @ref="_closeButton" type="button" class="incident-preview-close" @onclick="Dismiss">Close preview</button>
+                <button type="button" class="incident-preview-close" @onclick="Dismiss">Close preview</button>
             </div>
             <TicketMessages @key="IncidentId" TicketId="@IncidentId" TicketType="incidents" OnEscape="Dismiss" />
         </div>
@@ -30,7 +30,7 @@
     [Parameter] public string IncidentId { get; set; } = string.Empty;
     [Parameter] public string Subject { get; set; } = string.Empty;
     private readonly string _previewId = "email-preview-" + Guid.NewGuid().ToString("N");
-    private ElementReference _anchor, _closeButton;
+    private ElementReference _anchor;
     private string TicketUrl => $"/incidents/{Uri.EscapeDataString(IncidentId)}?returnUrl={Uri.EscapeDataString(new Uri(Navigation.Uri).PathAndQuery)}";
     private MudIconButton? _button;
     private bool _open, _activated, _hoverPopover, _focusPopover, _moveFocus, _disposed;
@@ -104,10 +104,10 @@
             }
             else if (_module is not null) await _module.InvokeVoidAsync("unwatch", _previewId);
         }
-        if (_moveFocus && _open && !_disposed)
+        if (_moveFocus && _open && !_disposed && _module is not null)
         {
             _moveFocus = false;
-            await _closeButton.FocusAsync(preventScroll: true);
+            await _module.InvokeVoidAsync("focusClose", _previewId);
         }
     }
 
