@@ -554,3 +554,37 @@ for (const module of ['incidents', 'requests', 'changes']) for (const width of [
   await verifyBulkSelection(page, module, width);
  });
 }
+
+for (const module of ['incidents','requests','changes']) {
+ test(module + ' shares a confirmed queue assignment across header and details', async ({page,request}) => {
+  test.setTimeout(60000);
+  await page.goto('/'+module+'/row-1');
+  const header = page.locator('.ticket-header-actions');
+  const pair = page.locator('.ticket-assignment-pair');
+  const labels = page.getByTestId('ticket-assigned-queue');
+  await expect(labels).toHaveText(['Main Queue','Main Queue']);
+  await expect(pair.locator('.assignee-selector')).toBeVisible();
+  const dialog = page.getByRole('dialog');
+  const destination = dialog.getByRole('combobox', {name:'Destination queue'});
+  await header.getByRole('button', {name:'Move to queue'}).click();
+  await expect(destination).toBeFocused();
+  await destination.fill('Application');
+  await page.getByRole('option',{name:'Application Vendor'}).click();
+  await dialog.getByRole('button',{name:'Cancel', exact:true}).click();
+  await expect(labels).toHaveText(['Main Queue','Main Queue']);
+  expect((await (await request.get(fixture+'/state')).json()).mutations).toEqual([]);
+  for (const [surface, name] of [[pair,'Application Vendor'],[header,'Infrastructure'],[pair,'Main Queue']] as const) {
+   await surface.getByRole('button',{name:/^(Choose queue|Move to queue)/}).click();
+   await destination.fill(name);
+   await page.getByRole('option',{name,exact:true}).click();
+   await dialog.getByRole('button',{name:'Move ticket',exact:true}).click();
+   await expect(labels).toHaveText([name,name]);
+   await page.reload();
+   await expect(labels).toHaveText([name,name]);
+  }
+  const writes = (await (await request.get(fixture+'/state')).json()).mutations;
+  expect(writes.map((x:any)=>[x.body.supportGroupId,x.body.tickets[0].expectedVersion])).toEqual([
+   ['app-vendor',0], ['infrastructure',1], [null,2]
+  ]);
+ });
+}

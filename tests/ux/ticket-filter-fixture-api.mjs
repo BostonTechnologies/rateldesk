@@ -65,6 +65,7 @@ http.createServer(async (req,res) => {
  if(url.pathname==='/api/v1/branding') return reply({applicationName:'RatelDesk'});
  if (/^\/api\/v1\/ticket-queues\/(incident|request|change)\/?$/.test(url.pathname)) {
   const queues = [{id:'app-vendor',name:'Application Vendor'}];
+  if (permissionMode !== 'vendor' && q.get('transfer') === 'true') queues.push({id:'infrastructure',name:'Infrastructure'});
   if (permissionMode !== 'vendor') queues.unshift({id:null,name:'Main Queue'});
   const choices = queues.filter(queue => (!q.has('id') || q.get('id') === (queue.id ?? 'main')) &&
    queue.name.toLowerCase().includes((q.get('q') ?? '').toLowerCase()));
@@ -80,7 +81,7 @@ http.createServer(async (req,res) => {
   for (const { row } of selection) {
    if (row.assignedSupportGroupId !== body.supportGroupId) row.queueAssignmentVersion++;
    row.assignedSupportGroupId = body.supportGroupId;
-   row.assignedSupportGroupName = body.supportGroupId === 'app-vendor' ? 'Application Vendor' : null;
+   row.assignedSupportGroupName = body.supportGroupId === 'app-vendor' ? 'Application Vendor' : body.supportGroupId === 'infrastructure' ? 'Infrastructure' : null;
   }
   res.writeHead(204);
   return res.end();

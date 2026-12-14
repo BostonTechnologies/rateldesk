@@ -56,6 +56,10 @@
             </div>
         }
 
+        @if (HeaderActions is not null)
+        {
+            <div class="ticket-header-actions">@HeaderActions</div>
+        }
     </div>
 
     <!-- Row 2: Title -->
@@ -116,6 +120,7 @@
     [Parameter] public IReadOnlyCollection<Guid>? CategoryIds { get; set; }
     [Parameter] public IReadOnlyCollection<TicketCategoryDto>? AllCategories { get; set; }
     [Parameter] public EventCallback<Guid> CategoryRemoved { get; set; }
+    [Parameter] public RenderFragment? HeaderActions { get; set; }
     [Parameter] public RenderFragment? MetadataContent { get; set; }
     [Parameter] public RenderFragment? SecondaryMetadataContent { get; set; }
 

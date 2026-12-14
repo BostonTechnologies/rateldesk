@@ -9,7 +9,7 @@
     {
         <span class="assignee-current" role="img" aria-label="@($"{Label}: {DisplayName}")" title="@DisplayTooltip">
             <MudAvatar Size="Size.Small" Variant="Variant.Outlined">@Initials(selected)</MudAvatar>
-            @if (!Compact) { <span>@DisplayName</span> }
+            @if (!Compact) { <span><small>@Label</small><span>@DisplayName</span></span> }
         </span>
     }
     else

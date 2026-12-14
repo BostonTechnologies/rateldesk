@@ -1,0 +1,29 @@
+.queue-selector, .queue-choice { display: flex; align-items: center; min-width: 0; max-width: 100%; }
+.queue-choice {
+    gap: .3rem;
+    padding: .15rem;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--mud-palette-text-primary);
+    text-align: start;
+    font: inherit;
+    font-size: .875rem;
+}
+.queue-choice ::deep svg { flex: none; color: var(--mud-palette-text-secondary); }
+.queue-value { display: grid; min-width: 0; }
+.queue-value small { color: var(--mud-palette-text-secondary); }
+.queue-value span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.queue-selector:not(.queue-full) .queue-value { max-width: 17ch; }
+.queue-full .queue-choice {
+    width: 100%;
+    height: 100%;
+    padding: 8px;
+    gap: 8px;
+    background: var(--mud-palette-surface);
+    border: 1px solid var(--mud-palette-lines-inputs);
+}
+button.queue-choice:not(:disabled) { cursor: pointer; }
+button.queue-choice:hover { background: var(--mud-palette-action-default-hover); }
+button.queue-choice:focus-visible { outline: 2px solid var(--mud-palette-primary); outline-offset: 2px; }
+button.queue-choice:disabled { opacity: .7; }

@@ -7,3 +7,18 @@ header { padding: 12px 16px 0; }
 .details-fields ::deep .mud-input-control { min-width: 0; }
 .details-fields ::deep .mud-grid-item { min-width: 0; }
 .details-fields ::deep .details-metadata { margin: 4px 0; color: var(--mud-palette-text-secondary); font-size: .875rem; }
+.details-fields ::deep .ticket-assignment-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr)); gap: 6px; }
+.details-fields ::deep .ticket-assignment-pair .assignee-selector { min-width: 0; }
+.details-fields ::deep .ticket-assignment-pair :is(.assignee-trigger, .assignee-current) {
+    width: 100%;
+    min-height: 56px;
+    height: 100%;
+    padding: 8px;
+    background: var(--mud-palette-surface);
+    border: 1px solid var(--mud-palette-lines-inputs);
+    border-radius: 6px;
+    font-size: .875rem;
+}
+.details-fields ::deep .ticket-assignment-pair .assignee-current > span { display: grid; min-width: 0; }
+.details-fields ::deep .ticket-assignment-pair .assignee-current small { color: var(--mud-palette-text-secondary); }
+.details-fields ::deep .ticket-assignment-pair :is(.assignee-trigger, .assignee-current) > span > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

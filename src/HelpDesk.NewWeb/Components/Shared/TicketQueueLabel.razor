@@ -4,24 +4,28 @@
 @inject ISnackbar Snackbar
 @inject IHttpClientFactory HttpClientFactory
 
-<MudStack Row="true" Spacing="0" AlignItems="AlignItems.Center" Style="min-width:0" @onclick:stopPropagation="true">
-    <MudText Typo="Typo.body2" Style="overflow-wrap:anywhere" data-testid="ticket-assigned-queue">@(GroupId == null ? "Main Queue" : Name ?? "Assigned support group")</MudText>
+<div class="queue-selector @(Full ? "queue-full" : null)" @onclick:stopPropagation="true" @onkeydown:stopPropagation="true">
     @if (TicketQueueActions.CanTransfer(Access, Module, OrganizationId, GroupId))
     {
-        <MudTooltip Text="Move to queue">
-            <MudIconButton Size="Size.Small" Icon="@Icons.Material.Outlined.DriveFileMove" aria-label="Move to queue"
-                           OnClick="MoveAsync" Disabled="busy" />
-        </MudTooltip>
+        <button type="button" class="queue-choice" aria-haspopup="dialog" aria-label="@(Full ? $"Choose queue: {DisplayName}" : "Move to queue")"
+                title="@($"Move to queue · {DisplayName}")" disabled="@(Busy || busy)" @onclick="MoveAsync">
+            @Label
+            @if (!Full) { <MudIcon Icon="@Icons.Material.Outlined.ExpandMore" Size="Size.Small" /> }
+        </button>
     }
-    @if (GroupId != null && Unassigned && Access?.HasRestrictedWorkforceAccess == true &&
+    else
+    {
+        <span class="queue-choice" title="@DisplayName">@Label</span>
+    }
+    @if (!Full && GroupId != null && Unassigned && Access?.HasRestrictedWorkforceAccess == true &&
          TicketQueueActions.CanWrite(Access, Module, OrganizationId, GroupId))
     {
         <MudTooltip Text="Claim ticket">
             <MudIconButton Size="Size.Small" Icon="@Icons.Material.Outlined.PersonAdd" aria-label="Claim ticket"
-                           OnClick="ClaimAsync" Disabled="busy" />
+                           OnClick="ClaimAsync" Disabled="@(Busy || busy)" />
         </MudTooltip>
     }
-</MudStack>
+</div>
 
 @code {
     [Parameter, EditorRequired] public string Module { get; set; } = "";
@@ -33,16 +37,42 @@
     [Parameter] public bool Unassigned { get; set; }
     [Parameter] public CurrentUserAccessProfile? Access { get; set; }
     [Parameter] public EventCallback Changed { get; set; }
+    [Parameter] public bool Full { get; set; }
+    [Parameter] public bool HasChanges { get; set; }
+    [Parameter] public bool Busy { get; set; }
     private bool busy;
+    private string DisplayName => GroupId is null ? "Main Queue" : Name ?? "Assigned support group";
+    private RenderFragment Label => @<text>
+        <MudIcon Icon="@Icons.Material.Outlined.Layers" Size="Size.Small" />
+        <span class="queue-value">
+            @if (Full) { <small>Queue</small> }
+            <span data-testid="ticket-assigned-queue">@DisplayName</span>
+        </span>
+    </text>;
+
+    private bool CanStart()
+    {
+        if (Busy || busy) return false;
+        if (!HasChanges) return true;
+        Snackbar.Add("Save or revert your ticket edits before changing the queue or claiming this ticket.", Severity.Info);
+        return false;
+    }
 
     private async Task MoveAsync()
     {
-        if (await TicketQueueActions.MoveAsync(DialogService, Snackbar, Module, [(TicketId, OrganizationId, Version)]))
-            await Changed.InvokeAsync();
+        if (!CanStart()) return;
+        busy = true;
+        try
+        {
+            if (await TicketQueueActions.MoveAsync(DialogService, Snackbar, Module, [(TicketId, OrganizationId, Version)]))
+                await Changed.InvokeAsync();
+        }
+        finally { busy = false; }
     }
 
     private async Task ClaimAsync()
     {
+        if (!CanStart()) return;
         busy = true;
         try
         {

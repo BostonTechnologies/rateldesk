@@ -106,7 +106,7 @@ public static class TicketQueueEndpoints
     }
 
     private static async Task<IResult> GetOptionsAsync(
-        string module, string? organizationId, string? q, string? id, int? take, bool? transfer, bool? picker,
+        string module, string? organizationId, string? q, string? id, int? take, int? limit, bool? transfer, bool? picker,
         HelpdeskDbContext db, ClaimsPrincipal principal, ICurrentUserAccessService accessService, CancellationToken ct)
     {
         if (!TryModule(module, out var ticketType)) return Results.NotFound();
@@ -155,7 +155,8 @@ public static class TicketQueueEndpoints
             eligible = eligible.Union(previous);
         }
 
-        var search = db.SupportGroups.AsNoTracking().Where(queue => eligible.Contains(queue.Id));
+        var directory = db.SupportGroups.AsNoTracking().Where(queue => eligible.Contains(queue.Id));
+        var search = directory;
         if (id != null) search = search.Where(queue => queue.Id == id);
         var totalEligible = picker == true ? await search.CountAsync(ct) + (main && (id == null || id == "main") ? 1 : 0) : 0;
         if (!string.IsNullOrWhiteSpace(q))
@@ -165,11 +166,17 @@ public static class TicketQueueEndpoints
                 ? search.Where(queue => EF.Functions.ILike(queue.Name, pattern, "\\"))
                 : search.Where(queue => EF.Functions.Like(queue.Name, pattern, "\\"));
         }
-        var limit = Math.Clamp(take ?? 25, 1, 100);
+        var pageSize = Math.Clamp(take ?? limit ?? (picker == true ? 20 : 25), 1, 100);
         var includeMain = main && (id == null || id == "main") && (string.IsNullOrWhiteSpace(q) || "Main Queue".Contains(q.Trim(), StringComparison.OrdinalIgnoreCase));
-        var maximum = limit - (includeMain ? 1 : 0);
+        var maximum = pageSize - (includeMain ? 1 : 0);
         var results = await search.OrderBy(queue => queue.Name).ThenBy(queue => queue.Id).Take(maximum + 1)
-            .Select(queue => new TicketQueueOptionDto(queue.Id, queue.Name)).ToListAsync(ct);
+            // Disambiguate against the authorized directory, even for ID hydration
+            // or when two matching names straddle the page boundary.
+            .Select(queue => new TicketQueueOptionDto(queue.Id,
+                picker == true && directory.Any(other => other.Name == queue.Name && other.Id != queue.Id)
+                    ? queue.Name + " · " + db.Organizations.Where(owner => owner.Id == queue.OwningOrganizationId)
+                        .Select(owner => owner.Name).FirstOrDefault()
+                    : queue.Name)).ToListAsync(ct);
         var hasMore = results.Count > maximum;
         if (hasMore) results.RemoveAt(maximum);
         if (includeMain) results.Insert(0, new TicketQueueOptionDto(null, "Main Queue"));

@@ -5,7 +5,7 @@
 <MudDialog>
     <DialogContent>
         <TicketQueuePicker Module="@Module" OrganizationId="@OrganizationId" Label="Destination queue"
-                           Placeholder="Choose a queue" Transfer="true" Disabled="saving"
+                           Placeholder="Choose a queue" Transfer="true" AutoFocus="true" Disabled="saving"
                            Value="@(destination is null ? null : destination.Id ?? TicketQueuePicker.MainQueue)"
                            SelectionChanged="SelectDestination" />
         <MudSelect T="QueueAssigneeAction" @bind-Value="action" Label="Individual assignee" Dense="true" Disabled="saving">
@@ -73,7 +73,7 @@
                 _ => "The destination queue or assignee is unavailable for the selected tickets."
             };
         }
-        catch (HttpRequestException) { error = "The queue service is unavailable. Try again."; }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or Polly.Timeout.TimeoutRejectedException or Polly.CircuitBreaker.BrokenCircuitException) { error = "The queue service is unavailable. Try again."; }
         finally { saving = false; }
     }
 }

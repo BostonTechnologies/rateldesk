@@ -13,6 +13,7 @@ using Helpdesk.Infrastructure.Auth.Rbac;
 using Helpdesk.Infrastructure.Email;
 using Helpdesk.Infrastructure.Identity;
 using Helpdesk.Infrastructure.Persistence;
+using Helpdesk.Shared.DTOs;
 using Helpdesk.Shared.DTOs.Change;
 using Helpdesk.Shared.DTOs.Incident;
 using Helpdesk.Shared.DTOs.Request;
@@ -34,6 +35,63 @@ namespace Helpdesk.Tests.Api;
 [Collection("Incident receiver")]
 public sealed class SupportAssignmentDeliveryTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Queue_picker_searches_before_limiting_and_rechecks_coverage(bool postgres)
+    {
+        await using var harness = await CreateHarnessAsync(postgres);
+        var customer = harness.OrganizationId;
+        const string provider = "synthetic-provider";
+        await harness.EditAsync(async db =>
+        {
+            db.Organizations.Add(new() { Id = provider, Name = "Synthetic provider" });
+            (await db.Organizations.SingleAsync(org => org.Id == customer)).ItSupportOrganizationId = provider;
+            for (var i = 0; i < 1100; i++)
+            {
+                db.SupportGroups.Add(new()
+                {
+                    Id = $"fixture-{i}", OwningOrganizationId = i < 1000 ? customer : provider,
+                    Name = i is 999 or 1099 ? "Zulu desk" : $"Desk {i:D4}", IsEnabled = i != 998
+                });
+            }
+            db.OrganizationSupportCoverages.Add(new()
+            {
+                CustomerOrganizationId = customer, ProviderOrganizationId = provider, SupportGroupId = "fixture-1099"
+            });
+        });
+
+        var initial = await Search("");
+        Assert.Equal(20, initial.Items.Count);
+        Assert.Null(initial.Items[0].Id);
+        Assert.True(initial.HasMore);
+        Assert.Equal(1002, initial.TotalEligible);
+        Assert.Equal(100, (await Search("&limit=999")).Items.Count);
+        var match = await Search("&q=ULU");
+        Assert.False(match.HasMore);
+        Assert.Equal(["fixture-1099", "fixture-999"], match.Items.Select(item => item.Id));
+        Assert.Equal("Zulu desk · Synthetic provider", match.Items[0].Name);
+        Assert.Equal("Zulu desk · Synthetic organization", match.Items[1].Name);
+        Assert.Equal(match.Items[1], Assert.Single((await Search("&id=fixture-999")).Items));
+        Assert.Empty((await Search("&id=fixture-998")).Items);
+        Assert.Empty((await Search("&id=fixture-1001")).Items);
+        await harness.EditAsync(async db =>
+            (await db.OrganizationSupportCoverages.SingleAsync(row => row.SupportGroupId == "fixture-1099")).IsEnabled = false);
+        Assert.Empty((await Search("&id=fixture-1099")).Items);
+        var remaining = await Search("&q=Zulu");
+        Assert.Equal(1001, remaining.TotalEligible);
+        Assert.Equal("Zulu desk", Assert.Single(remaining.Items).Name);
+
+        async Task<CreationLookupResult<TicketQueueOptionDto>> Search(string query)
+        {
+            using var response = await harness.AdminAsync(HttpMethod.Get,
+                $"/api/v1/ticket-queues/incident?organizationId={customer}&picker=true&transfer=true{query}");
+            response.EnsureSuccessStatusCode();
+            return Assert.IsType<CreationLookupResult<TicketQueueOptionDto>>(
+                await response.Content.ReadFromJsonAsync<CreationLookupResult<TicketQueueOptionDto>>());
+        }
+    }
+
     [Theory]
     [InlineData(false, TicketType.Incident)]
     [InlineData(false, TicketType.Request)]
