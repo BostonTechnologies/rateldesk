@@ -13,12 +13,14 @@ header { padding: 12px 16px 0; }
     width: 100%;
     min-height: 56px;
     height: 100%;
-    padding: 8px;
+    padding: 6px;
+    gap: 5px;
     background: var(--mud-palette-surface);
     border: 1px solid var(--mud-palette-lines-inputs);
     border-radius: 6px;
-    font-size: .875rem;
+    font-size: .8125rem;
 }
 .details-fields ::deep .ticket-assignment-pair .assignee-current > span { display: grid; min-width: 0; }
 .details-fields ::deep .ticket-assignment-pair .assignee-current small { color: var(--mud-palette-text-secondary); }
 .details-fields ::deep .ticket-assignment-pair :is(.assignee-trigger, .assignee-current) > span > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.details-fields ::deep .ticket-assignment-pair .mud-avatar { width: 20px; height: 20px; font-size: .6875rem; }

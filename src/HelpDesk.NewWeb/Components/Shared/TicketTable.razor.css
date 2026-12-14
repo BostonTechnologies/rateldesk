@@ -50,6 +50,10 @@
 }
 
 @media (min-width: 1280.01px) {
+    ::deep td[data-label="Queue"] .queue-selector {
+        min-width: 9.5rem;
+    }
+
     ::deep .ticket-subject-column {
         min-width: 10rem;
     }

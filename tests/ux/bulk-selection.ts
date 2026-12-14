@@ -4,6 +4,10 @@ export async function verifyBulkSelection(page: Page, module: string, width: num
   await page.setViewportSize({ width, height: 900 });
   await page.goto('/' + module);
   await expect(page.getByTestId('app-main-content')).toHaveAttribute('data-interactive', 'true');
+  await checkBulkGeometry(page);
+}
+
+export async function checkBulkGeometry(page: Page) {
   const table = page.locator('.compact-table').first();
   const rows = table.locator('tbody input[type=checkbox]');
   const all = table.locator('thead input[type=checkbox]').first();

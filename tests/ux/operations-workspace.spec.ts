@@ -224,9 +224,9 @@ test('task dashboard starts with all authorized assignments and pages before opt
   await expect(firstRow.getByRole('button', { name: 'Complete task', exact: true })).toBeVisible();
   await expect(firstRow.locator('input[type=checkbox]')).not.toBeChecked();
   await firstRow.locator('input[type=checkbox]').check();
-  await expect(page.getByText('1 selected', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Bulk actions, 1 selected', exact: true })).toBeVisible();
   await page.getByRole('switch', { name: 'Assigned to me', exact: true }).check();
-  await expect(page.getByText('1 selected', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Bulk actions, 1 selected', exact: true })).toHaveCount(0);
 });
 
 test('rule paging and filtered reordering retain full scope; browsing, clone and toggles make only reviewed mutations', async ({ page, request }) => {

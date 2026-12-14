@@ -4,12 +4,17 @@
                aria-label="@($"Bulk actions, {Count} selected")" title="Bulk actions"
                StartIcon="@Icons.Material.Outlined.Checklist">
         <span class="bulk-label">Bulk actions</span>
-        <span class="bulk-count" aria-hidden="true">@Count<span class="bulk-unit"> selected</span></span>
+        <span class="bulk-count" aria-hidden="true">@Count</span>
     </MudButton>
 </div>
 
 <MudDialog @bind-Visible="visible" Options="Options">
-    <TitleContent>Bulk actions · @Count selected</TitleContent>
+    <TitleContent>
+        <div class="bulk-heading">
+            <span>Bulk actions · @Count selected</span>
+            <MudIconButton Size="Size.Small" Icon="@Icons.Material.Outlined.Close" aria-label="Close" OnClick="() => visible = false" />
+        </div>
+    </TitleContent>
     <DialogContent>
         <div class="bulk-options">
             @if (visible)
@@ -28,7 +33,7 @@
 
     private static readonly DialogOptions Options = new()
     {
-        MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, CloseButton = true, CloseOnEscapeKey = true
+        MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, CloseOnEscapeKey = true
     };
     private bool visible, running;
     private string? openedFor;

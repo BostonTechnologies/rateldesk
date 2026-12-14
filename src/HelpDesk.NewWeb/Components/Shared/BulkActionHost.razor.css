@@ -8,7 +8,7 @@
     font-variant-numeric: tabular-nums;
     text-align: center;
 }
-.bulk-unit { display: none; }
+.bulk-heading { display: flex; align-items: center; justify-content: space-between; }
 .bulk-options { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .75rem; }
 .bulk-options ::deep > :only-child, .bulk-options ::deep > .bulk-wide { grid-column: 1 / -1; }
 @media (max-width: 600px) {
