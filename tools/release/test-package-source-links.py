@@ -3,12 +3,14 @@
 
 import importlib.util
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -119,6 +121,24 @@ class SourceLinkExportTests(unittest.TestCase):
                 self.assertEqual(expected, result.returncode)
                 self.assertEqual("", result.stdout)
                 self.assertIn("usage:" if expected == 64 else "Asset directory does not exist", result.stderr)
+
+    @unittest.skipUnless(sys.platform.startswith("linux") and shutil.which("bash"), "Requires a POSIX tool path")
+    def test_windows_archive_smoke_extracts_both_zips_without_unzip(self):
+        # Exercise the real extraction path without running Windows binaries on Linux.
+        tools = self.directory / "tools"
+        tools.mkdir()
+        for name in ("find", "mkdir", "mktemp", "rm"):
+            (tools / name).symlink_to(shutil.which(name))
+        (tools / "python3").symlink_to(sys.executable)
+        for package in ("cli", "mcp-stdio"):
+            archive = self.directory / f"rateldesk-{package}-test-win-x64.zip"
+            with zipfile.ZipFile(archive, "w") as output:
+                output.writestr(f"{package}/README.md", "Synthetic package without an apphost")
+        result = subprocess.run([shutil.which("bash"), ROOT / "tools/release/test-executable-archives.sh",
+                                 self.directory, "win-x64"], env={**os.environ, "PATH": str(tools)},
+                                capture_output=True, text=True, timeout=15)
+        self.assertEqual(1, result.returncode, result.stderr)
+        self.assertIn("Archive apphost is missing", result.stderr)
 
     def test_selected_client_and_deployment_guides_pass_with_pinned_source_links(self):
         for flat in (False, True):
