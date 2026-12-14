@@ -1,7 +1,7 @@
 import { captureTables } from './table-evidence';
 import { expect, test, Page } from '@playwright/test';
 const fixture = 'http://127.0.0.1:18304/fixture';
-const preview = (page: Page) => page.getByRole('button', { name: 'Preview: Synthetic service notice' });
+const preview = (page: Page) => page.getByRole('button', { name: 'Preview email: Synthetic service notice' });
 const frame = (page: Page) => page.frameLocator('iframe[title="Original email content"]').first();
 const style = (element: HTMLElement) => ({ foreground: getComputedStyle(element).color, background: getComputedStyle(element).backgroundColor });
 async function ready(page: Page, route: string) {
@@ -25,7 +25,7 @@ test.describe('actual Blazor email boundary', () => {
         await page.setViewportSize({ width, height: 900 });
         const tracking: string[] = []; page.on('request', request => { if (request.url().includes('tracker.example.test')) tracking.push(request.url()); });
         await ready(page, '/incidents');
-        await preview(page).focus();
+        await preview(page).press('Enter');
         await expect(page.getByRole('dialog', { name: 'Email preview' })).toBeVisible();
         const original = frame(page);
         await expect(original.getByText('Readable original foreground')).toBeVisible();
@@ -110,7 +110,7 @@ test.describe('actual Blazor email boundary', () => {
     await page.getByRole('button', { name: 'Close preview' }).press('Escape'); await expect(preview(page)).toBeFocused();
   });
   test('loading, retry and empty are distinct; request detail uses its own plain text API', async ({ page, request }) => {
-    await request.get(`${fixture}/mode?value=slow`); await ready(page, '/incidents'); await preview(page).focus();
+    await request.get(`${fixture}/mode?value=slow`); await ready(page, '/incidents'); await preview(page).press('Enter');
     await expect(page.getByRole('status').filter({ hasText: 'Loading content' })).toBeVisible();
     await preview(page).press('Escape'); await request.get(`${fixture}/mode?value=failure`); await preview(page).click();
     await expect(page.getByRole('alert').filter({ hasText: 'Unable to load this content' })).toBeVisible();
@@ -126,3 +126,40 @@ test.describe('actual Blazor email boundary', () => {
 
 // Opt-in geometry and synthetic screenshots for the owner table inventory.
 test.afterEach(async ({ page }) => { await captureTables(page); });
+
+test('triage sweeps, link focus and brief passes never fetch mail', async ({page, request}) => {
+  await request.get(fixture + '/reset');
+  await page.goto('/auth/development');
+  await ready(page, '/incidents');
+  const eye = preview(page);
+  const subject = page.getByRole('link', { name: 'Synthetic service notice' });
+  const row = page.getByRole('row').filter({ has: eye });
+  const dialog = page.getByRole('dialog', { name: 'Email preview' });
+  const center = async (cell: string) => {
+    const box = (await row.locator(`td[data-label="${cell}"]`).boundingBox())!;
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+  for (const column of ['State', 'Queue', 'Assignee']) {
+    const from = await center('Tracking ID'), to = await center(column);
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.move(to.x, to.y, { steps: 12 });
+  }
+  await eye.hover();
+  await subject.hover();
+  await subject.focus();
+  await page.waitForTimeout(450);
+  await expect(dialog).toHaveCount(0);
+  const state = await (await request.get(fixture + '/state')).json();
+  expect(state.calls.filter((path: string) => path.endsWith('/peek'))).toEqual([]);
+  await eye.click();
+  await expect(dialog).toBeVisible();
+  await expect(page).toHaveURL(/\/incidents$/);
+  await page.getByRole('heading', {name:'Incidents', exact:true}).click();
+  await expect(dialog).toHaveCount(0);
+  await eye.hover();
+  await expect(dialog).toBeVisible();
+  await page.locator('.mud-table-container').first().dispatchEvent('scroll');
+  await expect(dialog).toHaveCount(0);
+  await subject.click();
+  await expect(page).toHaveURL(/\/incidents\/incidents-1\?returnUrl=%2Fincidents/i);
+});

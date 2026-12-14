@@ -62,7 +62,7 @@
         </QueueTemplate>
         <SubjectTemplate Context="incident">
             <MudStack Spacing="0">
-                <IncidentSubjectWithPeek IncidentId="@incident.Id"
+                <IncidentSubjectWithPeek @key="incident" IncidentId="@incident.Id"
                                          Subject="@incident.Subject" />
             </MudStack>
         </SubjectTemplate>

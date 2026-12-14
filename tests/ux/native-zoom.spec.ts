@@ -371,7 +371,7 @@ for (const theme of ['light', 'dark']) for (const width of [1280, 1920]) {
           expect(state.mutations).toEqual([]);
         }
         if (suite === 'email') {
-          await page.getByRole('button', { name: 'Preview: Synthetic service notice' }).focus();
+          await page.getByRole('button', { name: 'Preview email: Synthetic service notice' }).press('Enter');
           const preview = page.getByRole('dialog', { name: 'Email preview' });
           await expect(preview).toBeVisible();
           const bounds = await preview.boundingBox();
