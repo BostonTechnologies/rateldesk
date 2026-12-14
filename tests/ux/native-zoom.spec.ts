@@ -1,3 +1,4 @@
+import { checkBulkGeometry } from './bulk-selection';
 import { selectOrganization } from './organization-lookup';
 import { captureTables } from './table-evidence';
 import { chromium, expect, test, type Page } from '@playwright/test';
@@ -354,6 +355,9 @@ for (const theme of ['light', 'dark']) for (const width of [1280, 1920]) {
           const state = await (await request.get('http://127.0.0.1:18500/fixture/state')).json();
           expect(state.saves).toEqual([]); expect(state.graphTests).toHaveLength(1);
         }
+        if (suite === 'ticket-filters' || (suite === 'operations' && route === '/tasks')) {
+          await checkBulkGeometry(page);
+        }
         if (suite === 'ticket-filters') {
           const trigger = page.locator('tbody tr').first().locator('button.state-trigger');
           await expect(trigger).toBeEnabled();
@@ -371,7 +375,7 @@ for (const theme of ['light', 'dark']) for (const width of [1280, 1920]) {
           expect(state.mutations).toEqual([]);
         }
         if (suite === 'email') {
-          await page.getByRole('button', { name: 'Preview: Synthetic service notice' }).focus();
+          await page.getByRole('button', { name: 'Preview email: Synthetic service notice' }).press('Enter');
           const preview = page.getByRole('dialog', { name: 'Email preview' });
           await expect(preview).toBeVisible();
           const bounds = await preview.boundingBox();

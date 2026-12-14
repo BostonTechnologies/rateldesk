@@ -75,8 +75,7 @@ for(const module of ['incidents','requests','changes']) {
   const originalUrl=page.url();
   const originalRows=await page.locator('tbody tr').allTextContents();
   await page.locator('tbody input[type=checkbox]').first().check();
-  await expect(page.getByText('1 selected',{exact:true})).toBeVisible();
-  // The incident subject is an email-preview button; the tracking cell navigates the row.
+  await expect(page.getByRole('button', { name: 'Bulk actions, 1 selected', exact: true })).toBeVisible();
   await page.getByRole('cell',{name:'SYN-051',exact:true}).click();
   await expect(page).toHaveURL(new RegExp(`/${module}/row-51\\?`));
   expect(new URL(page.url()).searchParams.get('returnUrl')).toBe(new URL(originalUrl).pathname+new URL(originalUrl).search);
@@ -90,7 +89,7 @@ for(const module of ['incidents','requests','changes']) {
   await expect(page.getByRole('textbox',{name:'Search tickets'})).toHaveValue('Synthetic');
   await expect(page.getByRole('button',{name:'Remove Customer: Beta customer',exact:true})).toBeVisible();
   expect(await page.locator('tbody tr').allTextContents()).toEqual(originalRows);
-  await expect(page.getByText('1 selected',{exact:true})).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Bulk actions, 1 selected', exact: true })).toHaveCount(0);
   await expect(page.locator('tbody input[type=checkbox]:checked')).toHaveCount(0);
  });
  test(`${module} filters the full dataset, clears selection and restores URL with Back`,async({page,request})=>{
@@ -99,12 +98,12 @@ for(const module of ['incidents','requests','changes']) {
   await expect(page.getByText('1-25 of 60')).toBeVisible();
   await expect(page.getByText(/AI (involved|origin) only/)).toHaveCount(0);
   await page.locator('tbody input[type=checkbox]').first().check();
-  await expect(page.getByText('1 selected',{exact:true})).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Bulk actions, 1 selected', exact: true })).toBeVisible();
   await page.getByRole('button',{name:'Filters (0)'}).click();
   await page.getByLabel('Tenant', {exact:true}).fill('Beta');
   await page.getByRole('option',{name:'Beta customer',exact:true}).click();
   await expect(page.getByText('1-25 of 30')).toBeVisible();
-  await expect(page.getByText('1 selected',{exact:true})).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Bulk actions, 1 selected', exact: true })).toHaveCount(0);
   await expect(page).toHaveURL(/customerOrgId=org-b/);
   await page.getByRole('textbox',{name:'Search tickets'}).fill('59');
   await expect(page.getByText('1-1 of 1')).toBeVisible();
@@ -337,12 +336,12 @@ for (const module of ['incidents','requests','changes']) {
   const original=page.url();
   const row=page.locator('tbody tr').filter({has:page.getByText('SYN-051',{exact:true})});
   await row.locator('input[type=checkbox]').check();
-  await expect(page.getByText('1 selected',{exact:true})).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Bulk actions, 1 selected', exact: true })).toBeVisible();
   await row.locator('button.state-trigger').click();
   await page.getByRole('menuitem',{name:module==='changes'?'Implemented - Success':'Resolved',exact:true}).click();
   await expect(page.getByText('26-29 of 29')).toBeVisible();
   await expect(page.getByText('SYN-051',{exact:true})).toHaveCount(0);
-  await expect(page.getByText('1 selected',{exact:true})).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Bulk actions, 1 selected', exact: true })).toHaveCount(0);
   expect(page.url()).toBe(original);
   await expect(page.getByRole('textbox',{name:'Search tickets'})).toHaveValue('Synthetic');
   await expect(page.getByRole('region',{name:'Ticket results'})).toBeFocused();
@@ -453,10 +452,12 @@ test('cancel selected submits exactly one full page and leaves the remaining cha
   await page.goto('/changes?view=active&q=Synthetic&sort=trackingId&descending=false');
   await expect(page.getByText('1-25 of 60')).toBeVisible();
   await page.locator('thead input[type=checkbox]').check();
-  await expect(page.getByText('25 selected', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Bulk actions, 25 selected', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /^Bulk actions/ }).click();
   await page.locator('.helpdesk-bulk-action-picker').click();
   await page.getByRole('option', { name: 'Cancel selected' }).click();
   await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(page.locator('.bulk-options')).toHaveCount(0);
   const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText('Cancel 25 selected changes?');
   await dialog.getByRole('button', { name: 'Confirm cancellation' }).dblclick();
@@ -464,7 +465,7 @@ test('cancel selected submits exactly one full page and leaves the remaining cha
   await dialog.screenshot({ path: info.outputPath('cancel-selected-results.png') });
   await dialog.getByRole('button', { name: 'Done' }).click();
   await expect(page.getByText('1-25 of 35')).toBeVisible();
-  await expect(page.getByText('25 selected', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Bulk actions, 25 selected', exact: true })).toHaveCount(0);
   await expect(page.getByRole('textbox', { name: 'Search tickets' })).toHaveValue('Synthetic');
   const state = await (await request.get(fixture + '/state')).json();
   expect(state.mutations).toHaveLength(1);
@@ -477,10 +478,12 @@ test('cancel selected moves off an emptied last page and keeps search and sort',
   await page.goto('/changes?view=active&q=Synthetic&page=3&sort=trackingId&descending=false');
   await expect(page.getByText('51-60 of 60')).toBeVisible();
   await page.locator('thead input[type=checkbox]').check();
-  await expect(page.getByText('10 selected', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Bulk actions, 10 selected', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /^Bulk actions/ }).click();
   await page.locator('.helpdesk-bulk-action-picker').click();
   await page.getByRole('option', { name: 'Cancel selected' }).click();
   await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(page.locator('.bulk-options')).toHaveCount(0);
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: 'Confirm cancellation' }).click();
   await dialog.getByRole('button', { name: 'Done' }).click();
@@ -497,17 +500,23 @@ test('cancel selected retains the conflicted row and explanation after cancellin
   await rows.nth(0).check();
   await rows.nth(1).check();
   await request.get(fixture + '/row?id=row-1&lifecycle=3');
+  await page.getByRole('button', { name: /^Bulk actions/ }).click();
   await page.locator('.helpdesk-bulk-action-picker').click();
   await page.getByRole('option', { name: 'Cancel selected' }).click();
   await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(page.locator('.bulk-options')).toHaveCount(0);
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('textbox', { name: 'Explanation' }).fill('Synthetic shared explanation');
   await dialog.getByRole('button', { name: 'Confirm cancellation' }).click();
   await expect(dialog.getByText(/SYN-000.*Cancelled/)).toBeVisible();
   await expect(dialog.getByText(/SYN-001.*Review the current change/)).toBeVisible();
   await dialog.getByRole('button', { name: 'Done' }).click();
-  await expect(page.getByText('1 selected', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Bulk actions, 1 selected', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /^Bulk actions/ }).click();
+  await page.locator('.helpdesk-bulk-action-picker').click();
+  await page.getByRole('option', { name: 'Cancel selected' }).click();
   await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(page.locator('.bulk-options')).toHaveCount(0);
   await expect(dialog.getByRole('textbox', { name: 'Explanation' })).toHaveValue('Synthetic shared explanation');
   await dialog.getByRole('button', { name: 'Dismiss' }).click();
   await expect(page.getByText('1-25 of 59')).toBeVisible();
@@ -538,3 +547,199 @@ test('failed implementation requires an explanation and works at native 200% zoo
 
 // Opt-in geometry and synthetic screenshots for the owner table inventory.
 test.afterEach(async ({ page }) => { await captureTables(page); });
+
+import { verifyBulkSelection } from './bulk-selection';
+for (const module of ['incidents', 'requests', 'changes']) for (const width of [1440, 1024, 390]) {
+ test(`${module} stationary bulk selection at ${width}`, async ({page}) => {
+  await verifyBulkSelection(page, module, width);
+ });
+}
+
+for (const module of ['incidents','requests','changes']) {
+ test(module + ' shares a confirmed queue assignment across header and details', async ({page,request}) => {
+  test.setTimeout(90000);
+  await page.goto('/'+module+'/row-1');
+  await expect(page.getByTestId('app-main-content')).toHaveAttribute('data-interactive', 'true');
+  const header = page.locator('.ticket-header-actions');
+  const pair = page.locator('.ticket-assignment-pair');
+  const labels = page.getByTestId('ticket-assigned-queue');
+  await expect(labels).toHaveText(['Main Queue','Main Queue']);
+  await expect(pair.locator('.assignee-selector')).toBeVisible();
+  const dialog = page.getByRole('dialog');
+  const destination = dialog.getByRole('combobox', {name:'Destination queue'});
+  await header.getByRole('button', {name:'Move to queue'}).click();
+  await expect(destination).toBeFocused();
+  await destination.fill('Application');
+  await page.getByRole('option',{name:'Application Vendor'}).click();
+  await dialog.getByRole('button',{name:'Cancel', exact:true}).click();
+  await expect(labels).toHaveText(['Main Queue','Main Queue']);
+  expect((await (await request.get(fixture+'/state')).json()).mutations).toEqual([]);
+  for (const [surface, name] of [[pair,'Application Vendor'],[header,'Infrastructure'],[pair,'Main Queue']] as const) {
+   await surface.getByRole('button',{name:/^(Choose queue|Move to queue)/}).click();
+   await expect(destination).toBeFocused();
+   await destination.fill(name);
+   await page.getByRole('option',{name,exact:true}).click();
+   await dialog.getByRole('button',{name:'Move ticket',exact:true}).click();
+   await expect(labels).toHaveText([name,name]);
+   await page.reload();
+   await expect(page.getByTestId('app-main-content')).toHaveAttribute('data-interactive', 'true');
+   await expect(labels).toHaveText([name,name]);
+  }
+  const writes = (await (await request.get(fixture+'/state')).json()).mutations;
+  expect(writes.map((x:any)=>[x.body.supportGroupId,x.body.tickets[0].expectedVersion])).toEqual([
+   ['app-vendor',0], ['infrastructure',1], [null,2]
+  ]);
+ });
+}
+
+for (const module of ['incidents', 'requests']) {
+ test(module + ' denies a bulk state change without losing selection, then retries', async ({page,request})=>{
+  await page.goto('/'+module+'?sort=trackingId&descending=false');
+  await page.locator('tbody input[type=checkbox]').first().check();
+  const trigger = page.getByRole('button',{name:'Bulk actions, 1 selected'});
+  for (const mode of ['deny-bulk','']) {
+   await request.get(fixture+'/fault?mode='+mode);
+   await trigger.click();
+   await page.locator('.helpdesk-bulk-state-picker').click();
+   await page.getByRole('option',{name:'InProgress',exact:true}).click();
+   await page.locator('.bulk-options').getByRole('button',{name:'Update'}).click();
+   if (mode) {
+    await expect(page.getByText('Bulk update failed')).toBeVisible();
+    await expect(trigger).toBeEnabled();
+   }
+  }
+  await expect(page.getByRole('button',{name:'Bulk actions, 0 selected'})).toBeDisabled();
+  expect((await (await request.get(fixture+'/state')).json()).mutations).toEqual([
+    {path:'/api/v1/'+module+'/bulk/state',body:{ids:['row-0'],newState:3,comment:null}}
+  ]);
+ });
+}
+
+for (const [action, endpoint] of [['Delete','delete'],['Mark as Marketing/Spam','marketing-spam']]) {
+ test('incident ' + action + ' requires explicit confirmation', async ({page,request})=>{
+  await page.goto('/incidents?sort=trackingId&descending=false');
+  await page.locator('tbody input[type=checkbox]').first().check();
+  for (const confirm of ['Cancel',action]) {
+   await page.getByRole('button',{name:'Bulk actions, 1 selected'}).click();
+   await page.locator('.helpdesk-bulk-action-picker').click();
+   await page.getByRole('option',{name:action,exact:true}).click();
+   await page.getByRole('button',{name:'Run',exact:true}).click();
+   await page.getByRole('dialog').getByRole('button',{name:confirm,exact:true}).click();
+   if (confirm === 'Cancel') expect((await (await request.get(fixture+'/state')).json()).mutations).toEqual([]);
+  }
+  await expect(page.getByRole('button',{name:'Bulk actions, 0 selected'})).toBeDisabled();
+  expect((await (await request.get(fixture+'/state')).json()).mutations).toEqual([
+    {path:'/api/v1/incidents/bulk/'+endpoint,body:{ids:['row-0']}}
+  ]);
+ });
+}
+
+test('request closure and multi-ticket queue moves keep separate confirmations', async ({page,request})=>{
+ test.setTimeout(60000);
+ await page.goto('/requests?sort=trackingId&descending=false');
+ const boxes = page.locator('tbody input[type=checkbox]');
+ await boxes.nth(0).check();
+ await boxes.nth(2).check();
+ const trigger = page.getByRole('button',{name:'Bulk actions, 2 selected'});
+ await trigger.click();
+ await page.getByRole('button',{name:'Close selected requests'}).click();
+ await page.getByRole('textbox',{name:/Reason/}).fill('Synthetic closure');
+ await page.getByRole('button',{name:'Confirm closure'}).click();
+ await page.getByRole('button',{name:'Done'}).click();
+ await expect(trigger).toHaveCount(0);
+ await boxes.nth(0).check();
+ await boxes.nth(2).check();
+ await trigger.click();
+ await page.locator('.bulk-options').getByRole('button',{name:'Move to queue'}).click();
+ const destination = page.getByRole('combobox',{name:'Destination queue'});
+ await expect(destination).toBeFocused();
+ await destination.fill('Infrastructure');
+ await page.getByRole('option',{name:'Infrastructure'}).click();
+ await page.getByRole('button',{name:'Move 2 tickets'}).click();
+ await expect(trigger).toHaveCount(0);
+ const writes = (await (await request.get(fixture+'/state')).json()).mutations;
+ expect(writes.map((x:any)=>x.path)).toEqual(['/api/v1/requests/bulk/close','/api/v1/ticket-queues/request/assignment']);
+ expect(writes[0].body.selection.map((x:any)=>x.id)).toEqual(['row-0','row-2']);
+ expect(writes[1].body.tickets).toEqual([{id:'row-0',expectedVersion:1},{id:'row-2',expectedVersion:0}]);
+});
+
+test('queue lookup is lazy, retries denial and ignores superseded results', async ({page,request})=>{
+ test.setTimeout(60000);
+ await page.goto('/incidents?sort=trackingId&descending=false');
+ await expect(page.getByTestId('app-main-content')).toHaveAttribute('data-interactive','true');
+ await expect(page.getByTestId('ticket-assigned-queue')).toHaveCount(25);
+ const state = async () => (await request.get(fixture+'/state')).json();
+ expect((await state()).queueQueries).toEqual([]);
+ const row = page.locator('tbody tr').nth(1);
+ await request.get(fixture+'/fault?mode=queue-denied');
+ await row.getByRole('button',{name:'Move to queue'}).click();
+ const destination = page.getByRole('combobox',{name:'Destination queue'});
+ await expect(destination).toBeFocused();
+ await destination.fill('A');
+ await expect(page.getByText('Access to queues is unavailable.')).toBeVisible();
+ await expect(page.getByText('Internal fixture detail')).toHaveCount(0);
+ await request.get(fixture+'/fault?mode=queue-empty');
+ await page.getByRole('button',{name:'Retry destination queue'}).click();
+ await expect(page.getByText('No eligible queues.').first()).toBeVisible();
+ await request.get(fixture+'/fault?mode=');
+ await destination.fill('Nonexistent');
+ await expect(page.getByText('No matching queues.')).toBeVisible();
+ await destination.fill('Application');
+ await expect.poll(async () => (await state()).queueQueries.some((q:string)=>new URLSearchParams(q).get('q')==='Application')).toBe(true);
+ await destination.fill('Infra');
+ await expect(page.getByRole('option',{name:'Infrastructure'})).toBeVisible();
+ await page.waitForTimeout(700);
+ await expect(page.getByRole('option')).toHaveCount(1);
+ await page.getByRole('option',{name:'Infrastructure'}).click();
+ const move = page.getByRole('button',{name:'Move ticket',exact:true});
+ for (const [fault, message] of [['queue-conflict',/An assignment changed/],['transfer-denied',/unavailable for transfer/]] as const) {
+  await request.get(fixture+'/fault?mode='+fault);
+  await move.click();
+  await expect(page.getByText(message)).toBeVisible();
+  await expect(page.getByText('Internal fixture detail')).toHaveCount(0);
+  await expect(row.getByTestId('ticket-assigned-queue')).toHaveText('Main Queue');
+  expect((await state()).mutations).toEqual([]);
+ }
+ await page.getByRole('button',{name:'Cancel',exact:true}).click();
+ await expect(row.getByRole('button',{name:'Move to queue'})).toBeFocused();
+});
+
+test.describe('mobile ticket assignment',()=>{
+ test.use({hasTouch:true,viewport:{width:390,height:844}});
+ test('long subject and queue fit custom palette and touch controls', async ({page,request})=>{
+  const ticket = await (await request.get(fixture+'/long-queue')).json();
+  await page.goto('/incidents/row-0');
+  await expect(page.getByTestId('app-main-content')).toHaveAttribute('data-interactive','true');
+  await page.addStyleTag({content:':root { --mud-palette-primary:#6868aa; --mud-palette-lines-inputs:#9381aa; }'});
+  await expect(page.getByTestId('ticket-assigned-queue')).toHaveText([ticket.assignedSupportGroupName,ticket.assignedSupportGroupName]);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(391);
+  for (const surface of ['.ticket-header-actions','.ticket-assignment-pair']) {
+   const button = page.locator(surface+' button.queue-choice');
+   await button.tap();
+   await expect(page.getByRole('combobox',{name:'Destination queue'})).toBeVisible();
+   const bounds = (await page.getByRole('dialog').boundingBox())!;
+   expect(bounds.x).toBeGreaterThanOrEqual(0);
+   expect(bounds.x+bounds.width).toBeLessThanOrEqual(391);
+   await page.getByRole('button',{name:'Cancel',exact:true}).tap();
+   await expect(page.getByRole('dialog')).toHaveCount(0);
+  }
+  expect((await (await request.get(fixture+'/state')).json()).mutations).toEqual([]);
+ });
+});
+
+test('changing rows and filtering dispose the previous preview', async ({page})=>{
+ await page.goto('/incidents?sort=trackingId&descending=false');
+ await expect(page.getByTestId('app-main-content')).toHaveAttribute('data-interactive','true');
+ const eyes = page.getByRole('button',{name:/^Preview email:/});
+ const preview = page.getByRole('dialog',{name:'Email preview'});
+ await eyes.first().press('Enter');
+ await expect(preview).toContainText('Please help with my laptop');
+ await eyes.nth(1).press('Enter');
+ await expect(eyes.nth(1)).toHaveAttribute('aria-expanded','true');
+ await expect(eyes.first()).toHaveAttribute('aria-expanded','false');
+ await expect(preview).toHaveCount(1);
+ await page.getByRole('textbox',{name:'Search tickets'}).fill('59');
+ await expect(page.getByText('1-1 of 1')).toBeVisible();
+ await expect(preview).toHaveCount(0);
+ await expect(page.locator('#blazor-error-ui')).toBeHidden();
+});

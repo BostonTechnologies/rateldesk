@@ -9,7 +9,7 @@
     {
         <span class="assignee-current" role="img" aria-label="@($"{Label}: {DisplayName}")" title="@DisplayTooltip">
             <MudAvatar Size="Size.Small" Variant="Variant.Outlined">@Initials(selected)</MudAvatar>
-            @if (!Compact) { <span>@DisplayName</span> }
+            @if (!Compact) { <span><small>@Label</small><span>@DisplayName</span></span> }
         </span>
     }
     else
@@ -147,8 +147,12 @@
                 var current = await Api.GetFromJsonAsync<UserDto>($"api/v1/ticketing/assignees/current?{ScopeQuery()}&ticketId={Uri.EscapeDataString(TicketId)}", token);
                 if (!disposed && !token.IsCancellationRequested && Value == expectedValue && current?.Id == expectedValue) selected = current;
             }
-            catch (OperationCanceledException) { }
-            catch (Exception ex) when (ex is HttpRequestException or JsonException) { }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
+            catch (Exception ex) when (ex is HttpRequestException or JsonException or OperationCanceledException)
+            {
+                // Retain the saved ID and show the neutral fallback when hydration fails.
+                if (!disposed && !token.IsCancellationRequested && Value == expectedValue) selected = null;
+            }
         }
     }
 
@@ -202,7 +206,7 @@
             items = result?.Items ?? [];
             hasMore = result?.HasMore == true;
         }
-        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
         catch (OperationCanceledException) { if (!disposed && open) failed = true; }
         catch (Exception ex) when (ex is HttpRequestException or JsonException) { if (!disposed && !token.IsCancellationRequested && open) failed = true; }
         finally
@@ -265,7 +269,7 @@
         scopeCancellation.Dispose();
         if (js is not null)
         {
-            try { await js.DisposeAsync(); } catch (JSDisconnectedException) { }
+            try { await js.DisposeAsync(); } catch (JSDisconnectedException) { js = null; }
         }
     }
 }

@@ -1,3 +1,4 @@
+@using Microsoft.AspNetCore.Components.Sections
 @typeparam TTicket
 @implements IDisposable
 @using System.Collections.Concurrent
@@ -5,11 +6,10 @@
 @using Helpdesk.Shared.DTOs.User
 
 
-@if (SelectedCount > 0 && CanEditSelection)
-{
-    <MudPaper Class="helpdesk-bulk-toolbar mb-2 pa-2" Elevation="0">
-        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Class="flex-wrap">
-            <MudText Typo="Typo.body2" Class="helpdesk-bulk-selection-count">@($"{SelectedCount} selected")</MudText>
+<SectionContent SectionId="BulkSlot">
+    <BulkActionHost Count="SelectedItems.Count" SelectionKey="@BulkContextKey" Disabled="@(!CanEditSelection && !CanCloseSelection)" Context="panel">
+        @if (CanEditSelection)
+        {
             @if (EnableBulkState)
             {
                 <MudSelect T="TicketState"
@@ -24,17 +24,17 @@
                         <MudSelectItem T="TicketState" Value="@state">@state</MudSelectItem>
                     }
                 </MudSelect>
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="RequestBulkState">Update</MudButton>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="() => panel.RunAsync(RequestBulkState)">Update</MudButton>
             }
 
             <AssigneeSelector Module="@TicketType.TrimEnd('s')" OrganizationId="@BulkOrganizationId" ContextKey="@BulkContextKey"
-                              Value="@_bulkAssigneeId" Label="Bulk assignee" AllowUnassigned="@(TicketType != "changes")"
+                              Value="@_bulkAssigneeId" Label="@(TicketType == "changes" ? "Bulk implementor" : "Bulk assignee")" AllowUnassigned="@(TicketType != "changes")"
                               ReadOnly="@(BulkOrganizationId is null)" Busy="_bulkAssigning" SelectionChanged="OnBulkAssigneeChanged" />
-            <MudButton Variant="Variant.Filled" Color="Color.Secondary" OnClick="RequestBulkAssign"
+            <MudButton Variant="Variant.Filled" Color="Color.Secondary" OnClick="() => panel.RunAsync(RequestBulkAssign)"
                        Disabled="@(BulkOrganizationId is null || !_bulkChoiceMade || _bulkAssigning)">Assign</MudButton>
             @if (CanTransferSelection)
             {
-                <MudButton Variant="Variant.Outlined" OnClick="BulkQueueRequested">Move to queue</MudButton>
+                <MudButton Variant="Variant.Outlined" Class="bulk-wide" OnClick="() => panel.RunAsync(() => BulkQueueRequested.InvokeAsync())">Move to queue</MudButton>
             }
 
             @if (BulkActions.Count > 0)
@@ -54,13 +54,17 @@
                 <MudButton Variant="Variant.Filled"
                            Color="Color.Default"
                            Disabled="@string.IsNullOrWhiteSpace(_bulkAction)"
-                           OnClick="RequestBulkAction">
+                           OnClick="() => panel.RunAsync(RequestBulkAction)">
                     Run
                 </MudButton>
             }
-        </MudStack>
-    </MudPaper>
-}
+        }
+        @if (CanCloseSelection)
+        {
+            <MudButton Class="bulk-wide" OnClick="() => panel.RunAsync(() => CloseRequested.InvokeAsync())">Close selected requests</MudButton>
+        }
+    </BulkActionHost>
+</SectionContent>
 
 <section @ref="resultsRegion" tabindex="-1" aria-label="Ticket results">
 <MudTable T="TTicket"
@@ -179,6 +183,9 @@
     [Parameter] public RenderFragment<TTicket>? CustomerTemplate { get; set; }
     [Parameter] public HashSet<TTicket> SelectedItems { get; set; } = new();
     [Parameter] public EventCallback<HashSet<TTicket>> SelectedItemsChanged { get; set; }
+    [Parameter] public object BulkSlot { get; set; } = new();
+    [Parameter] public EventCallback CloseRequested { get; set; }
+    [Parameter] public bool CanCloseSelection { get; set; }
     [Parameter] public EventCallback BulkStateRequested { get; set; }
     [Parameter] public EventCallback BulkAssignRequested { get; set; }
     [Parameter] public EventCallback BulkQueueRequested { get; set; }
@@ -219,7 +226,6 @@
     }
     private string? _bulkAction;
 
-    private int SelectedCount => SelectedItems?.Count ?? 0;
     private bool StateWriteWasDenied(string id) => deniedStateWrites.Contains(id) || IsStateWriteDenied?.Invoke(id) == true;
     private async Task RememberStateWriteDenial(string id, string ticketType)
     {
@@ -275,6 +281,7 @@
         SelectedItems = selectedItems;
         _bulkAssigneeId = null;
         _bulkChoiceMade = false;
+        _bulkAction = null;
         await SelectedItemsChanged.InvokeAsync(selectedItems);
     }
 

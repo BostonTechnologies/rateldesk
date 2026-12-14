@@ -15,7 +15,7 @@
                      Clearable="@(Clearable && (!LockWhenSingle || totalEligible != 1))" ResetValueOnEmptyText="true"
                      CoerceValue="false" DebounceInterval="250" PopoverClass="compact-filter-options" MaxHeight="280" MinCharacters="0" MaxItems="50" MaxLength="200"
                      Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.Search" ShowProgressIndicator="true"
-                     TextChanged="OnTextChanged">
+                     TextChanged="OnTextChanged" NoItemsTemplate="@(failed ? null : NoMatches)">
         <ItemTemplate Context="item">
             @if (ItemTemplate is not null) { @ItemTemplate(item) }
             else { <span style="overflow-wrap:anywhere">@ItemLabel(item)</span> }
@@ -24,7 +24,6 @@
                 <span class="d-block mud-typography mud-typography-caption" style="overflow-wrap:anywhere">Reference: @ItemId(item)</span>
             }
         </ItemTemplate>
-        <NoItemsTemplate><MudText Typo="Typo.body2" Class="px-3 py-2">@Feedback</MudText></NoItemsTemplate>
         <AfterItemsTemplate>
             @if (hasMore) { <MudText Typo="Typo.caption" Class="px-3 py-2">More @Kind are available. Refine your search.</MudText> }
         </AfterItemsTemplate>
@@ -83,7 +82,9 @@
     private bool choosing;
     private sealed record ItemScope(long Version);
     private HttpClient Api => HttpClientFactory.CreateClient("HelpdeskApi");
-    private string Feedback => loading ? $"Loading {Kind}…" : failed ? $"Could not load {Kind}. Use Retry below."
+    // A failed search must leave the inline Retry button reachable below the field.
+    private RenderFragment NoMatches => @<MudText Typo="Typo.body2" Class="px-3 py-2">@Feedback</MudText>;
+    private string Feedback => loading ? $"Loading {Kind}…"
         : totalEligible == 0 ? $"No eligible {Kind}." : $"No matching {Kind}.";
 
     protected override async Task OnParametersSetAsync()

@@ -58,7 +58,7 @@ public static class TicketQueueActions
             { component => component.Module, module },
             { component => component.OrganizationId, tenantId },
             { component => component.Tickets, rows.Select(row => new TicketQueueSelectionDto(row.Id, row.Version)).ToArray() }
-        });
+        }, new DialogOptions { FullWidth = true, MaxWidth = MaxWidth.Small, DefaultFocus = DefaultFocus.FirstChild, CloseOnEscapeKey = true });
         return (await dialog.Result) is { Canceled: false };
     }
 }

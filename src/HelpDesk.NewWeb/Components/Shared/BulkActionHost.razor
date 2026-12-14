@@ -1,0 +1,61 @@
+<div class="bulk-slot">
+    <MudButton OnClick="Open" Variant="Variant.Outlined" Size="Size.Small"
+               Disabled="@(Count == 0 || Disabled || running)" aria-haspopup="dialog"
+               aria-label="@($"Bulk actions, {Count} selected")" title="Bulk actions"
+               StartIcon="@Icons.Material.Outlined.Checklist">
+        <span class="bulk-label">Bulk actions</span>
+        <span class="bulk-count" aria-hidden="true">@Count</span>
+    </MudButton>
+</div>
+
+<MudDialog @bind-Visible="visible" Options="Options">
+    <TitleContent>
+        <div class="bulk-heading">
+            <span>Bulk actions · @Count selected</span>
+            <MudIconButton Size="Size.Small" Icon="@Icons.Material.Outlined.Close" aria-label="Close" OnClick="() => visible = false" />
+        </div>
+    </TitleContent>
+    <DialogContent>
+        <div class="bulk-options">
+            @if (visible)
+            {
+                @ChildContent(this)
+            }
+        </div>
+    </DialogContent>
+</MudDialog>
+
+@code {
+    [Parameter] public int Count { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter, EditorRequired] public string SelectionKey { get; set; } = "";
+    [Parameter, EditorRequired] public RenderFragment<BulkActionHost> ChildContent { get; set; } = default!;
+
+    private static readonly DialogOptions Options = new()
+    {
+        MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, CloseOnEscapeKey = true
+    };
+    private bool visible, running;
+    private string? openedFor;
+
+    protected override void OnParametersSet()
+    {
+        if (Count == 0 || Disabled || openedFor != SelectionKey) visible = false;
+    }
+
+    private void Open()
+    {
+        openedFor = SelectionKey;
+        visible = true;
+    }
+
+    public async Task RunAsync(Func<Task> action)
+    {
+        if (!visible || running || Disabled || Count == 0 || openedFor != SelectionKey) return;
+        visible = false;
+        running = true;
+        StateHasChanged();
+        try { await action(); }
+        finally { running = false; StateHasChanged(); }
+    }
+}

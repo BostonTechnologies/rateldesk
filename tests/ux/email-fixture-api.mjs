@@ -13,6 +13,7 @@ http.createServer(async (req, res) => {
   if (url.pathname === '/fixture/mode') { mode = url.searchParams.get('value'); return reply({ ok: true }); }
   if (url.pathname === '/fixture/state') return reply({ mode, calls });
   calls.push(url.pathname);
+  if (url.pathname.startsWith('/api/v1/ticket-queues/')) return reply({items:[{id:null,name:'Main Queue'}],totalEligible:1,hasMore:false});
   if (url.pathname === '/api/incidents/incidents-1/images/inline.png' && url.searchParams.get('token') === 'synthetic') { res.writeHead(200, { 'Content-Type': 'image/png' }); return res.end(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64')); }
   if (url.pathname.endsWith('/system/token')) {
     const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
@@ -29,6 +30,7 @@ http.createServer(async (req, res) => {
     const [, module, action] = match;
     if (!action) return reply({ items: [ticket(module)], totalCount: 1 });
     if (action?.endsWith('/peek')) {
+      if (mode === 'denied') return reply({error:'Internal fixture detail'},403);
       if (mode === 'failure') return reply({ error: 'Synthetic unavailable' }, 503);
       const payload = { html: mode === 'empty' || mode === 'plain' ? '' : mode === 'dark' ? dark : mode === 'defaults' ? defaults : light, text: mode === 'empty' ? '' : 'Synthetic complete plain text. ' + 'Full message '.repeat(50), from: 'sender@example.test', receivedUtc: '2026-10-15T08:00:00Z' };
       if (mode === 'slow') return setTimeout(() => reply(payload), 1500);

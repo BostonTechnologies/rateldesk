@@ -116,6 +116,11 @@ http.createServer(async (req, res) => {
       }
       return reply(rule);
     }
+    if (url.pathname === '/api/v1/request-tasks/bulk/close' && req.method === 'POST') {
+      const input = await body();
+      mutations.push({ path: url.pathname, method: req.method, body: input });
+      return reply(input.selection.map(item => ({ id: item.id, outcome: 'closed' })));
+    }
     const taskAction = url.pathname.match(/^\/api\/v1\/request-tasks\/([^/]+)\/(start|complete|retry)$/);
     if (taskAction) {
       const input = await body(); mutations.push({ path: url.pathname, method: req.method, body: input });

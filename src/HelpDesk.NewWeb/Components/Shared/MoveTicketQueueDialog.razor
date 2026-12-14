@@ -73,7 +73,7 @@
                 _ => "The destination queue or assignee is unavailable for the selected tickets."
             };
         }
-        catch (HttpRequestException) { error = "The queue service is unavailable. Try again."; }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or Polly.Timeout.TimeoutRejectedException or Polly.CircuitBreaker.BrokenCircuitException) { error = "The queue service is unavailable. Try again."; }
         finally { saving = false; }
     }
 }

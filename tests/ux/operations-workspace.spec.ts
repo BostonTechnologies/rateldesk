@@ -224,9 +224,9 @@ test('task dashboard starts with all authorized assignments and pages before opt
   await expect(firstRow.getByRole('button', { name: 'Complete task', exact: true })).toBeVisible();
   await expect(firstRow.locator('input[type=checkbox]')).not.toBeChecked();
   await firstRow.locator('input[type=checkbox]').check();
-  await expect(page.getByText('1 selected', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Bulk actions, 1 selected', exact: true })).toBeVisible();
   await page.getByRole('switch', { name: 'Assigned to me', exact: true }).check();
-  await expect(page.getByText('1 selected', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Bulk actions, 1 selected', exact: true })).toHaveCount(0);
 });
 
 test('rule paging and filtered reordering retain full scope; browsing, clone and toggles make only reviewed mutations', async ({ page, request }) => {
@@ -397,3 +397,34 @@ test('Task Tenant is visible by default, filters at the server and restores with
   await expect(page.getByRole('button', { name: 'Remove tenant Other synthetic tenant', exact: true })).toBeVisible();
   expect((await (await request.get(`${fixture}/state`)).json()).mutations).toEqual([]);
 });
+
+import { verifyBulkSelection } from './bulk-selection';
+for (const width of [1440, 1024, 390]) {
+  test(`tasks stationary bulk selection at ${width}`, async ({page, request}) => {
+    await request.get(`${fixture}/premium`);
+    await verifyBulkSelection(page, 'tasks', width);
+  });
+}
+
+for (const action of ['Start', 'Complete', 'Retry', 'Close']) {
+  test('task bulk ' + action + ' posts only the selected task', async ({page, request}) => {
+    await request.get(fixture + '/premium');
+    await ready(page, '/tasks');
+    const first = page.locator('.task-workspace tbody input[type=checkbox]').first();
+    await first.check();
+    await page.getByRole('button', {name:'Bulk actions, 1 selected'}).click();
+    await page.locator('.bulk-options').getByRole('button', {name:action === 'Close' ? 'Close selected' : 'Bulk '+action}).click();
+    if (action === 'Close') {
+      await page.getByRole('textbox',{name:/Reason/}).fill('Synthetic closure');
+      await page.getByRole('button',{name:'Confirm closure'}).click();
+      await page.getByRole('button',{name:'Done'}).click();
+    }
+    await expect.poll(async () => (await (await request.get(fixture + '/state')).json()).mutations).toEqual([
+      expect.objectContaining({
+        path:'/api/v1/request-tasks/bulk/' + action.toLowerCase(),
+        body:action === 'Close' ? {reason:'Synthetic closure',selection:[{id:'task-0',stateVersion:0}]} : {ids:['task-0']}
+      })
+    ]);
+    await expect(first).not.toBeChecked();
+  });
+}

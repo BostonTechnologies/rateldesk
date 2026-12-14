@@ -2,7 +2,7 @@
 
 <div class="ticket-queue-picker">
     <CreationSearchPicker TItem="TicketQueueOptionDto" LookupUrl="@LookupUrl" Value="@Value"
-                          Label="@Label" Placeholder="@Placeholder" Kind="queues" Disabled="@Disabled"
+                          Label="@Label" Placeholder="@Placeholder" Kind="queues" LoadOnOpen="true" Disabled="@Disabled"
                           ItemId="@(queue => queue.Id ?? MainQueue)" ItemLabel="@(queue => queue.Name)"
                           SelectionChanged="@SelectionChanged" />
 </div>

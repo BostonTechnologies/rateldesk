@@ -46,10 +46,8 @@ else
                 CategoryIds="@selectedCategoryIds"
                 AllCategories="@categories"
                 CategoryRemoved="OnCategoryRemoved" ReadOnly="@(!CanManage || isUpdating)">
+                <HeaderActions>@QueueSelector(false)</HeaderActions>
             </HelpDesk.NewWeb.Components.Shared.TicketHeader>
-            <TicketQueueLabel Module="incident" TicketId="@incident.Id" OrganizationId="@incident.OrganizationId"
-                              GroupId="@incident.AssignedSupportGroupId" Name="@incident.AssignedSupportGroupName" Version="@incident.QueueAssignmentVersion"
-                              Unassigned="@(incident.AssignedToId == null)" Access="@accessProfile" Changed="ReloadQueueDetails" />
 
             <TicketActivityTabs
                 @key="activityTabsKey"
@@ -93,9 +91,12 @@ else
                                 </MudSelect>
                             </MudItem>
                             <MudItem xs="12">
-                                <AssigneeSelector Module="incident" OrganizationId="@incident.OrganizationId" TicketId="@incident.Id"
-                                                  Value="@incident.AssignedToId" ReadOnly="@(!CanManage)" Busy="isUpdating"
-                                                  SelectionChanged="@(user => OnAssigneeChanged(user?.Id))" />
+                                <div class="ticket-assignment-pair">
+                                    <AssigneeSelector Module="incident" OrganizationId="@incident.OrganizationId" TicketId="@incident.Id"
+                                                      Value="@incident.AssignedToId" ReadOnly="@(!CanManage)" Busy="isUpdating"
+                                                      SelectionChanged="@(user => OnAssigneeChanged(user?.Id))" />
+                                    @QueueSelector(true)
+                                </div>
                             </MudItem>
                             <MudItem xs="12">
                                 <HelpDesk.NewWeb.Components.Shared.ServiceCategoryPicker
@@ -155,6 +156,16 @@ else
     }
 
     private CurrentUserAccessProfile? accessProfile;
+    private RenderFragment QueueSelector(bool full) => @<text>
+        @if (originalIncident is not null)
+        {
+            <TicketQueueLabel Module="incident" TicketId="@originalIncident.Id" OrganizationId="@originalIncident.OrganizationId"
+                              GroupId="@originalIncident.AssignedSupportGroupId" Name="@originalIncident.AssignedSupportGroupName" Version="@originalIncident.QueueAssignmentVersion"
+                              Unassigned="@(originalIncident.AssignedToId == null)" Access="@accessProfile" Changed="ReloadQueueDetails"
+                              Full="@full" Busy="@isUpdating" HasChanges="@hasChanges" />
+        }
+    </text>;
+
     private Task ReloadQueueDetails()
     {
         loadedIncidentId = null;
