@@ -76,6 +76,15 @@ public sealed partial class McpGatewayRealAccessPipelineTests
         var credential = await harness.CreateCredentialAsync("org-a", permissions: string.Join(' ',
             HelpdeskPermissions.IncidentRead, HelpdeskPermissions.IncidentWrite, HelpdeskPermissions.TicketQueueTransfer));
         var execution = await harness.DelegateAsync(credential);
+        const string picker = "/api/v1/ticket-queues/incident?organizationId=org-a&picker=true&transfer=true";
+        var directory = await harness.GetAsync<CreationLookupResult<TicketQueueOptionDto>>(execution, picker);
+        Assert.Equal(HttpStatusCode.OK, directory.StatusCode);
+        Assert.Equal(2, directory.Body!.TotalEligible);
+        Assert.Equal(["app-escalation", "app-vendor"], directory.Body.Items.Select(item => item.Id));
+        var hiddenChoice = await harness.GetAsync<CreationLookupResult<TicketQueueOptionDto>>(execution, picker + "&id=wintel-l2");
+        Assert.Equal(HttpStatusCode.OK, hiddenChoice.StatusCode);
+        Assert.Empty(hiddenChoice.Body!.Items);
+        Assert.Equal(0, hiddenChoice.Body.TotalEligible);
         var listed = await harness.GetAsync<PagedResponse<IncidentDto>>(execution, "/api/v1/incidents/?q=queue&page=1&pageSize=1&includeTotal=true");
         Assert.Equal(HttpStatusCode.OK, listed.StatusCode);
         Assert.Equal(2, listed.Body!.TotalCount);
@@ -145,6 +154,14 @@ public sealed partial class McpGatewayRealAccessPipelineTests
         Assert.Equal(HttpStatusCode.NotFound, hiddenTask.StatusCode);
 
         await harness.RevokeQueueMembershipAsync();
+        using var revokedPicker = await harness.GetAsync(execution, picker);
+        Assert.Contains(revokedPicker.StatusCode, new[] { HttpStatusCode.Forbidden, HttpStatusCode.NotFound, HttpStatusCode.OK });
+        if (revokedPicker.IsSuccessStatusCode)
+        {
+            var result = await revokedPicker.Content.ReadFromJsonAsync<CreationLookupResult<TicketQueueOptionDto>>();
+            Assert.Empty(result!.Items);
+            Assert.Equal(0, result.TotalEligible);
+        }
         using var revoked = await harness.GetAsync(execution, "/api/v1/incidents/queue-visible");
         Assert.Contains(revoked.StatusCode, new[] { HttpStatusCode.Forbidden, HttpStatusCode.NotFound });
         using var revokedTask = await harness.GetAsync(taskExecution, "/api/v1/request-tasks/task-visible");
