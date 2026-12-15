@@ -38,3 +38,12 @@ public sealed record PairingTestResult(bool Success, string Message, DateTimeOff
 public sealed record PairingConnectionDto(string Id, string PairId, PairingMapping? Mapping, PairingMetadata Peer,
     string Status, PairingTestResult? LastTest);
 
+
+public sealed record PairingOperationStatus(Guid OperationId, string PairId, string State, DateTimeOffset ExpiresAtUtc);
+public sealed record PairingCleanupStatus(Guid Reference, string? PairId, Guid? MappingId, string State, int Attempts, string? Reason);
+public sealed record PairingActivity(PairingOperationStatus[] Operations, PairingCleanupStatus[] Cleanups);
+public sealed record PairingHop(Guid OperationId, string Stage, string Reason, string Reference,
+    string? PeerStage = null, string? PeerReference = null);
+public sealed record PairingDiscoveryCheck(string Address);
+public sealed record PairingDiscoveryResult(string Replica, Guid OperationId, string InstallationId, string WebOrigin,
+    string ApiOrigin, string IdentityHash);

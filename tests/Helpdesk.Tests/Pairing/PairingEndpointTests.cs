@@ -14,6 +14,41 @@ namespace Helpdesk.Tests.Api;
 [Collection("Incident receiver")]
 public sealed class PairingEndpointTests
 {
+    [Fact]
+    public async Task Resume_endpoint_uses_a_verified_checkpoint_and_only_exposes_the_operation_metadata()
+    {
+        using var peer = new PairingTestPeer(Guid.NewGuid());
+        await using var h = await IncidentReceiverTests.Harness.CreateAsync(false, serviceIdentity: true, pairingPeer: peer);
+        const string root = "/api/v1/admin/system-connections";
+        var id = Guid.NewGuid();
+        var resume = $"{root}/operations/{id:D}/resume";
+        using var denied = await h.Client.GetAsync(root + "/activity");
+        Assert.Equal(HttpStatusCode.Unauthorized, denied.StatusCode);
+        await using var scope = h.App.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<HelpdeskDbContext>();
+        await db.Database.ExecuteSqlRawAsync("""
+            CREATE TRIGGER stop_finalization BEFORE UPDATE OF Completed ON PairingConnectAttempts
+            WHEN NEW.Completed = 1 BEGIN SELECT RAISE(ABORT, 'simulated interruption'); END
+            """);
+        using var failed = await h.AdminAsync(HttpMethod.Post, root + "/pair",
+            new PairingConnectRequest(peer.Metadata.WebOrigin, "ABCD-EFGH", id.ToString("D")));
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, failed.StatusCode);
+        Assert.Contains("local-finalization", await failed.Content.ReadAsStringAsync());
+        using var status = await h.AdminAsync(HttpMethod.Get, root + "/activity?operationId=" + id);
+        var json = await status.Content.ReadAsStringAsync();
+        Assert.DoesNotContain(peer.InboundSecret, json);
+        Assert.DoesNotContain("ABCD-EFGH", json);
+        Assert.DoesNotContain(peer.Metadata.SigningPublicKey, json);
+        var pending = Assert.Single((await status.Content.ReadFromJsonAsync<PairingActivity>())!.Operations);
+        Assert.Equal(id, pending.OperationId);
+        Assert.Equal("finalization-pending", pending.State);
+        await db.Database.ExecuteSqlRawAsync("DROP TRIGGER stop_finalization");
+        using var finished = await h.AdminAsync(HttpMethod.Post, resume);
+        Assert.Equal(HttpStatusCode.OK, finished.StatusCode);
+        Assert.Equal(pending.PairId, (await finished.Content.ReadFromJsonAsync<PairingConnectionDto>())!.PairId);
+        Assert.Single(peer.Offers);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

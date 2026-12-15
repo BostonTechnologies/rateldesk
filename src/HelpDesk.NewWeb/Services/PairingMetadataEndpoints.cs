@@ -18,6 +18,8 @@ public static class PairingMetadataEndpoints
             {
                 using var request = new HttpRequestMessage(HttpMethod.Get, PairingContract.Root + "/metadata");
                 request.Headers.Add("X-Pairing-Nonce", nonce);
+                if (Guid.TryParseExact(context.Request.Headers["X-Correlation-Id"].ToString(), "N", out var operation))
+                    request.Headers.Add("X-Correlation-Id", operation.ToString("N"));
                 using var response = await clients.CreateClient("SystemApiNoAuth").SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
                 if (!response.IsSuccessStatusCode) return Results.StatusCode((int)response.StatusCode);
                 await response.Content.LoadIntoBufferAsync(32 * 1024, deadline.Token);

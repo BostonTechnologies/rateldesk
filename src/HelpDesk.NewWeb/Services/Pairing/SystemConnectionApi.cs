@@ -10,6 +10,10 @@ public sealed class SystemConnectionApi(IHttpClientFactory clients)
     private const string Root = "api/v1/admin/system-connections";
     private HttpClient Api => clients.CreateClient("SystemPairingApi");
 
+    public Task<PairingActivity> ActivityAsync(CancellationToken ct) =>
+        SendAsync<PairingActivity>(HttpMethod.Get, Root + "/activity", null, ct);
+    public Task<PairingConnectionDto> ResumeAsync(Guid id, CancellationToken ct) =>
+        SendAsync<PairingConnectionDto>(HttpMethod.Post, Root + $"/operations/{id:D}/resume", null, ct);
     public Task<List<PairingConnectionDto>> ListAsync(CancellationToken ct) => SendAsync<List<PairingConnectionDto>>(HttpMethod.Get, Root + "/", null, ct);
     public Task<PairingCodeDto> GenerateAsync(CancellationToken ct) => SendAsync<PairingCodeDto>(HttpMethod.Post, Root + "/code", null, ct);
     public Task<PairingConnectionDto> PairAsync(PairingConnectRequest request, CancellationToken ct) => SendAsync<PairingConnectionDto>(HttpMethod.Post, Root + "/pair", request, ct);
@@ -68,7 +72,11 @@ public sealed class SystemConnectionApi(IHttpClientFactory clients)
             message = Read(root, "message") ?? Read(root, "detail");
             reference = Read(root, "reference") ?? Read(root, "traceId") ?? Read(root, "code");
         }
-        catch (Exception exception) when (exception is JsonException or HttpRequestException) { }
+        catch (Exception exception) when (exception is JsonException or HttpRequestException)
+        {
+            message = null;
+            reference = null;
+        }
         message = string.IsNullOrWhiteSpace(message) ? response.StatusCode switch
         {
             System.Net.HttpStatusCode.Unauthorized => "Sign in again, then retry this action.",

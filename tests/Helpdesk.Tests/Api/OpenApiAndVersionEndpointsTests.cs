@@ -166,13 +166,14 @@ public class OpenApiAndVersionEndpointsTests : IClassFixture<WebApplicationFacto
         // Support group email adds one administrator-only assignment history lookup.
         // Paired queue approval adds two interactive administrator operations.
         // NetRatel-authored reports add three paired service operations for capability, preview and create.
+        // Pairing recovery adds activity, same-operation resume and a signed discovery check.
         // Debug also exposes the authorized /__debug/me endpoint. Keep both inventories
         // explicit so additions or omissions require a reviewed taxonomy update.
 #if DEBUG
         Assert.True(document.RootElement.GetProperty("paths").TryGetProperty("/__debug/me", out _));
-        Assert.Equal(565, operationCount);
+        Assert.Equal(568, operationCount);
 #else
-        Assert.Equal(564, operationCount);
+        Assert.Equal(567, operationCount);
 #endif
         var paths = document.RootElement.GetProperty("paths");
         var queueRouting = paths.GetProperty("/api/v1/admin/system-connections/{pairId}/mappings/{mappingId}/incident-queues");
@@ -435,6 +436,9 @@ public class OpenApiAndVersionEndpointsTests : IClassFixture<WebApplicationFacto
             ("/api/v1/admin/system-connections", "get"),
             ("/api/v1/admin/system-connections/code", "post"),
             ("/api/v1/admin/system-connections/pair", "post"),
+            ("/api/v1/admin/system-connections/activity", "get"),
+            ("/api/v1/admin/system-connections/operations/{operationId}/resume", "post"),
+            ("/api/v1/admin/system-connections/discovery-check", "post"),
             ("/api/v1/admin/system-connections/{pairId}/mappings/{mappingId}", "put"),
             ("/api/v1/admin/system-connections/{pairId}/mappings/{mappingId}/test", "post"),
             ("/api/v1/admin/system-connections/{pairId}/mappings/{mappingId}", "delete")
