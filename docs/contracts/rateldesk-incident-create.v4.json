@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.rateldesk.example/rateldesk.incident-create.v4.json",
+  "title": "RatelDesk incident with an approved NetRatel alert presentation",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "contractVersion": { "const": "rateldesk.incident-create.v4" },
+    "assignedSupportGroupId": { "type": ["string", "null"], "pattern": "^[A-Za-z0-9_-]{1,64}$" },
+    "target": { "$ref": "rateldesk.incident-create.v2.json#/$defs/target" },
+    "presentation": { "$ref": "#/$defs/presentation" },
+    "context": { "$ref": "#/$defs/context" },
+    "report": { "$ref": "#/$defs/report" }
+  },
+  "required": ["contractVersion", "assignedSupportGroupId", "target", "presentation", "context", "report"],
+  "if": { "properties": { "context": { "properties": { "sourceKind": { "const": "sensor" } } } } },
+  "then": { "properties": {
+    "presentation": { "properties": { "templateId": { "pattern": "^sensor:" } } },
+    "context": {
+      "required": ["sensor"],
+      "properties": { "monitoring": { "type": "null" }, "alertSource": { "properties": { "clientId": { "type": "null" } } } }
+    }
+  } },
+  "else": { "properties": {
+    "presentation": { "properties": { "templateId": { "pattern": "^monitoring:" } } },
+    "context": { "required": ["monitoring"], "properties": { "sensor": { "type": "null" } } }
+  } },
+  "$defs": {
+    "digest": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "guid": {
+      "type": "string", "pattern": "^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$",
+      "not": { "const": "00000000-0000-0000-0000-000000000000" }
+    },
+    "time": { "type": ["string", "null"], "format": "date-time" },
+    "presentation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": { "const": "netratel" },
+        "templateId": {
+          "type": "string",
+          "pattern": "^(sensor|monitoring):(?!00000000-0000-0000-0000-000000000000)[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$"
+        },
+        "revision": { "type": "string", "pattern": "^[1-9][0-9]{0,9}$" },
+        "schemaVersion": { "const": "netratel.incident-context.v2" },
+        "contentDigest": { "$ref": "#/$defs/digest" },
+        "layoutDigest": { "$ref": "#/$defs/digest" }
+      },
+      "required": ["mode", "templateId", "revision", "schemaVersion", "contentDigest", "layoutDigest"]
+    },
+    "context": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schemaVersion": { "const": "netratel.incident-context.v2" },
+        "sourceKind": { "enum": ["sensor", "monitoring"] },
+        "origin": { "type": "null" },
+        "nativeRequestId": { "type": "null" },
+        "definition": {
+          "$ref": "rateldesk.incident-create.v2.json#/$defs/entity",
+          "properties": { "id": { "$ref": "#/$defs/guid" } }
+        },
+        "executionId": { "type": "null" },
+        "flowRunId": { "$ref": "#/$defs/guid" },
+        "actionId": { "$ref": "#/$defs/guid" },
+        "sourceOutcome": { "enum": ["Succeeded", "Failed", "Skipped", "Cancelled", "TimedOut", "Unknown", "Unsupported", "Denied"] },
+        "startedAtUtc": { "$ref": "#/$defs/time" },
+        "completedAtUtc": { "$ref": "#/$defs/time" },
+        "totals": { "type": "null" },
+        "targets": { "const": [] },
+        "omittedTargets": { "const": 0 },
+        "evidenceState": { "enum": ["available", "truncated", "redacted", "unavailable"] },
+        "links": {
+          "type": "array", "maxItems": 3,
+          "items": {
+            "$ref": "netratel.incident-alert-context.v2.json#/$defs/link",
+            "properties": { "kind": { "enum": ["flow-run", "monitoring-client", "monitoring-occurrence", "sensor"] } }
+          }
+        },
+        "supplement": { "type": "null" },
+        "jobExecution": { "type": "null" },
+        "sensor": { "$ref": "netratel.incident-alert-context.v2.json#/$defs/sensor" },
+        "monitoring": { "$ref": "netratel.incident-alert-context.v2.json#/$defs/monitoring" },
+        "alertSource": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "occurrenceId": { "$ref": "#/$defs/guid" },
+            "clientId": { "anyOf": [{ "$ref": "#/$defs/guid" }, { "type": "null" }] }
+          },
+          "required": ["occurrenceId", "clientId"]
+        }
+      },
+      "required": ["schemaVersion", "sourceKind", "origin", "nativeRequestId", "definition", "executionId",
+        "flowRunId", "actionId", "sourceOutcome", "startedAtUtc", "completedAtUtc", "totals", "targets",
+        "omittedTargets", "evidenceState", "links", "alertSource"]
+    },
+    "report": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "subject": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "primaryHtml": { "type": "string", "minLength": 1, "maxLength": 16384 },
+        "primaryText": { "type": "string", "minLength": 1, "maxLength": 12000 },
+        "staffHtml": { "type": "string", "minLength": 1, "maxLength": 16384 },
+        "staffText": { "type": "string", "minLength": 1, "maxLength": 12000 },
+        "evidenceDigest": { "$ref": "#/$defs/digest" }
+      },
+      "required": ["subject", "primaryHtml", "primaryText", "staffHtml", "staffText", "evidenceDigest"]
+    }
+  }
+}

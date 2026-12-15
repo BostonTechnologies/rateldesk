@@ -2,6 +2,8 @@ import { handleAutomationTrace } from './automation-traceability-fixture.mjs';
 // Loopback synthetic persistence and fault control for real Blazor picker interaction.
 // Authorization/database evidence belongs to AssigneeSearchEndpointsTests.
 import http from 'node:http';
+import { readFileSync } from 'node:fs';
+let authored;
 const actor = 'assignee-operator';
 const port = Number(process.env.HELPDESK_DETAILS_FIXTURE_PORT ?? 18600);
 const users = Array.from({ length: 25 }, (_, i) => ({ id: `user-${i}`, name: `Alpha ${String(i).padStart(2, '0')}`, email: `alpha${i}@example.test`, role: 'Technician', organizationId: 'org-1' }));
@@ -16,6 +18,7 @@ let held = [];
 const hold = kind => new Promise(resolve => held.push({ kind, resolve }));
 function release() { const pending = held; held = []; pending.forEach(item => item.resolve()); }
 function reset() {
+  authored = undefined;
   tableReview = false;
   release(); slaActions = []; worklogs = []; requestTasks = [];
   categories = [{ id: categoryOne, name: 'Network Operations', isActive: true, type: 0 }, { id: categoryTwo, name: 'Historical selection', isActive: false, type: 0 }, { id: categoryThree, name: 'R&D + 100%_\\', isActive: true, type: 0 }]; categorySearches = []; searches = []; completedQueries = []; saves = []; fault = ''; reader = false;
@@ -32,7 +35,21 @@ http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://127.0.0.1');
   const reply = (value, status = 200) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(value)); };
   const body = async () => { let value = ''; for await (const part of req) value += part; return value ? JSON.parse(value) : {}; };
- if (await handleAutomationTrace(req, url, reply, body)) return;
+  if (url.pathname === '/fixture/automation-trace' && authored) reset();
+  if (url.pathname === '/fixture/authored-report') {
+    reset();
+    authored = JSON.parse(readFileSync(new URL('../../docs/contracts/rateldesk-incident-create.v4.fixtures.json', import.meta.url), 'utf8')).create;
+    const report = authored.report;
+    Object.assign(tickets.incidents, { subject: report.subject, title: report.subject, description: report.primaryText });
+    return reply({ synthetic: true });
+  }
+  if (authored && url.pathname === '/api/v1/incidents/incidents-1/peek')
+    return reply({ incidentId: tickets.incidents.id, text: authored.report.primaryText, html: authored.report.primaryHtml });
+  if (authored && url.pathname === '/api/v1/tickets/incidents-1/automation-reports')
+    return reply([{ incidentId: tickets.incidents.id, incidentReference: tickets.incidents.trackingId, sourceRequestId: null,
+      html: authored.report.staffHtml, plainText: authored.report.staffText, presentation: authored.presentation,
+      createdAtUtc: authored.context.sensor.observedAtUtc }]);
+  if (await handleAutomationTrace(req, url, reply, body)) return;
   if (url.pathname === '/fixture/health') return reply({ ok: true });
   if (url.pathname === '/fixture/reset') { reset(); return reply({ ok: true }); }
   if (url.pathname === '/fixture/state') return reply({ searches, completedQueries, saves, tickets, categories, categorySearches, slaActions, worklogs, held: held.map(item => item.kind) });

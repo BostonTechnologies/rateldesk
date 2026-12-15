@@ -165,13 +165,14 @@ public class OpenApiAndVersionEndpointsTests : IClassFixture<WebApplicationFacto
         // operations, and six paired receiver and route-administration operations.
         // Support group email adds one administrator-only assignment history lookup.
         // Paired queue approval adds two interactive administrator operations.
+        // NetRatel-authored reports add three paired service operations for capability, preview and create.
         // Debug also exposes the authorized /__debug/me endpoint. Keep both inventories
         // explicit so additions or omissions require a reviewed taxonomy update.
 #if DEBUG
         Assert.True(document.RootElement.GetProperty("paths").TryGetProperty("/__debug/me", out _));
-        Assert.Equal(562, operationCount);
+        Assert.Equal(565, operationCount);
 #else
-        Assert.Equal(561, operationCount);
+        Assert.Equal(564, operationCount);
 #endif
         var paths = document.RootElement.GetProperty("paths");
         var queueRouting = paths.GetProperty("/api/v1/admin/system-connections/{pairId}/mappings/{mappingId}/incident-queues");
@@ -410,6 +411,19 @@ public class OpenApiAndVersionEndpointsTests : IClassFixture<WebApplicationFacto
             var path = $"/api/v1/integrations/netratel/{operation}";
             var documented = paths.GetProperty(path).GetProperty(method);
             Assert.Equal("NetRatel Queue Routing", Assert.Single(documented.GetProperty("tags").EnumerateArray()).GetString());
+            Assert.Equal(["ServiceIdentity"], SecuritySchemes(document, path, method));
+        }
+        foreach (var (operation, method, operationId) in new[]
+        {
+            ("authored-capabilities", "get", "GetAuthoredIncidentCapabilities"),
+            ("authored-preview", "post", "PreviewAuthoredIncident"),
+            ("authored-incidents", "post", "CreateAuthoredIncident")
+        })
+        {
+            var path = $"/api/v1/integrations/netratel/{operation}";
+            var documented = paths.GetProperty(path).GetProperty(method);
+            Assert.Equal(operationId, documented.GetProperty("operationId").GetString());
+            Assert.Equal("Automation Incident Presentation", Assert.Single(documented.GetProperty("tags").EnumerateArray()).GetString());
             Assert.Equal(["ServiceIdentity"], SecuritySchemes(document, path, method));
         }
         Assert.Empty(SecuritySchemes(document, "/connect/token", "post"));

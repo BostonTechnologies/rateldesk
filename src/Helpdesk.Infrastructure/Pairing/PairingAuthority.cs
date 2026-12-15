@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Helpdesk.Infrastructure.Identity;
 using Helpdesk.Infrastructure.Persistence;
+using Helpdesk.Infrastructure.ServiceIdentity;
 using Helpdesk.Shared.Pairing;
 using Helpdesk.Shared.Services;
 using Microsoft.EntityFrameworkCore;
@@ -26,6 +27,8 @@ public sealed class PairingAuthority(HelpdeskDbContext db, RatelDeskIdentityDbCo
             mapping.Name.Any(char.IsControl) || !int.TryParse(mapping.NetRatelTenantId, out var tenant) || tenant <= 0 ||
             string.IsNullOrWhiteSpace(mapping.RatelDeskOrganizationId) || !mapping.CreateIncidents && !mapping.RunAutomation)
             throw new PairingFailure("invalid_mapping", "Choose both tenants, enter a connection name and select at least one capability.");
+        if (mapping.UseAuthoredReports && !mapping.CreateIncidents)
+            throw new PairingFailure("invalid_mapping", "NetRatel-authored reports require Create incidents.");
         if (mapping.UseIncidentTemplates && !mapping.CreateIncidents)
             throw new PairingFailure("invalid_mapping", "Internal incident template access requires Create incidents.");
         var org = await db.Organizations.AsNoTracking().SingleOrDefaultAsync(x => x.Id == mapping.RatelDeskOrganizationId && x.IsEnabled, ct);
@@ -51,8 +54,14 @@ public sealed class PairingAuthority(HelpdeskDbContext db, RatelDeskIdentityDbCo
             await OwnerAsync(pair.OwnerId, ct);
             var mapping = SystemPairingService.Read<PairingMapping>(connection.MappingJson);
             await ValidateAsync(connection.OwnerId, mapping, ct);
-            return requiredScope == "rateldesk.orchestration.callback" ? mapping.RunAutomation :
-                requiredScope == "rateldesk.incident-templates.read" ? mapping.CreateIncidents && mapping.UseIncidentTemplates : mapping.CreateIncidents;
+            return requiredScope switch
+            {
+                ServiceIdentityScopes.Callback => mapping.RunAutomation,
+                ServiceIdentityScopes.IncidentTemplates => mapping.CreateIncidents && mapping.UseIncidentTemplates,
+                ServiceIdentityScopes.AuthoredReports => mapping.CreateIncidents && mapping.UseAuthoredReports,
+                ServiceIdentityScopes.IncidentCreate or ServiceIdentityScopes.IncidentReceipts or ServiceIdentityScopes.IncidentTargets => mapping.CreateIncidents,
+                _ => false
+            };
         }
         catch (Exception ex) when (ex is PairingFailure or System.Text.Json.JsonException) { return false; }
     }

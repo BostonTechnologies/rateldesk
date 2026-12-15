@@ -31,19 +31,28 @@ public sealed class IncidentReceiver(HelpdeskDbContext db, IIncidentReceiverAuth
     ICurrentUserAccessService? queueAccess = null)
 {
     public async Task<IResult> CreateAsync(ClaimsPrincipal principal, Guid sourceId, string key, CreateIncidentDto dto,
-        HttpContext http, CancellationToken ct, AutomationIncidentCreate? trace = null, string? groupId = null)
+        HttpContext http, CancellationToken ct, AutomationIncidentCreate? trace = null, string? groupId = null, AuthoredIncidentPresentation? authored = null)
     {
+        if (authored is not null)
+        {
+            trace = authored.Trace;
+            groupId = authored.GroupId;
+            dto = authored.Target;
+        }
         if (groupId != null && (trace == null || !IncidentQueueContract.ValidGroupId(groupId)))
             return IncidentReceiverContract.Problem(400, "invalid-queue-request");
         var operation = groupId == null ? IncidentReceiverOperation.Create : IncidentReceiverOperation.CreateQueued;
-        var approved = await authorization.ResolveAsync(principal, sourceId, operation, ct);
+        var approved = authored is null ? await authorization.ResolveAsync(principal, sourceId, operation, ct) :
+            await ResolveAuthoredAsync(principal, sourceId, ct);
+        if (authored is not null && approved is null) return IncidentReceiverContract.Problem(403, "authored-reports-not-approved");
         if (approved is null) return IncidentReceiverContract.Problem(403, "source-not-authorized");
         if (dto.OrganizationId != approved.Organization.Id || dto.CustomerId != approved.Customer.Id)
             return IncidentReceiverContract.Problem(403, "target-not-authorized");
         if (!IncidentReceiverContract.ValidRequest(dto)) return IncidentReceiverContract.Problem(400, "invalid-incident-request");
-        if (trace is not null && !AutomationTraceValidation.Create(trace))
+        if (authored is null && trace is not null && !AutomationTraceValidation.Create(trace))
             return IncidentReceiverContract.Problem(400, "invalid-incident-context");
-        var fingerprint = trace is null ? IncidentReceiverContract.Fingerprint(dto, sanitizer, converter) :
+        var fingerprint = authored is not null ? authored.Fingerprint :
+            trace is null ? IncidentReceiverContract.Fingerprint(dto, sanitizer, converter) :
             groupId == null ? AutomationTraceValidation.Fingerprint(trace) : IncidentQueueContract.Fingerprint(trace, groupId);
         var prior = await db.IncidentCreateReceipts.AsNoTracking().SingleOrDefaultAsync(x =>
             x.SourceNamespaceId == approved.Source.SourceNamespaceId && x.Key == key, ct);
@@ -60,17 +69,17 @@ public sealed class IncidentReceiver(HelpdeskDbContext db, IIncidentReceiverAuth
         var receiverId = await ReceiverIdAsync(ct);
         if (receiverId is null) return IncidentReceiverContract.Problem(503, "receiver-not-initialized");
 
-        await using var transaction = groupId == null ? await db.Database.BeginTransactionAsync(ct) :
+        await using var transaction = groupId == null && authored is null ? await db.Database.BeginTransactionAsync(ct) :
             await db.Database.BeginTransactionAsync(global::System.Data.IsolationLevel.Serializable, ct);
-        if (groupId != null)
+        if (groupId != null || authored is not null)
         {
-            var renewed = await authorization.ResolveAsync(principal, sourceId, operation, ct);
+            var renewed = authored is null ? await authorization.ResolveAsync(principal, sourceId, operation, ct) :
+                await ResolveAuthoredAsync(principal, sourceId, ct);
             if (renewed == null || renewed.Source.SourceNamespaceId != approved.Source.SourceNamespaceId ||
-                !await CanUseQueueAsync(approved, groupId, ct))
-                return IncidentReceiverContract.Problem(403, "queue-not-authorized");
-            if (!string.IsNullOrWhiteSpace(dto.AssignedToId) && (queueAccess is null ||
-                !await AssigneeQueries.CanAssignToQueueAsync(db, queueAccess, TicketType.Incident, approved.Organization.Id, groupId, dto.AssignedToId, ct)))
-                return IncidentReceiverContract.Problem(422, "invalid-incident-target", "assignedToId");
+                renewed.Organization.Id != dto.OrganizationId || renewed.Customer.Id != dto.CustomerId)
+                return IncidentReceiverContract.Problem(403, "source-not-authorized");
+            if (groupId is not null && await ValidateQueueAsync(renewed, groupId, dto.AssignedToId, ct) is { } queueError)
+                return queueError;
         }
         IncidentTemplatePreview? report = null;
         Helpdesk.Shared.Models.Request? originRequest = null;
@@ -83,7 +92,7 @@ public sealed class IncidentReceiver(HelpdeskDbContext db, IIncidentReceiverAuth
             var originCheck = await validator.ValidateAsync(principal, approved, trace.Context, ct);
             if (originCheck.Error is not null) return originCheck.Error;
             originRequest = originCheck.Request;
-            try { report = await (presentations ?? throw new InvalidOperationException("Presentation rendering is unavailable."))
+            try { report = authored?.RenderWithValidatedLinks() ?? await (presentations ?? throw new InvalidOperationException("Presentation rendering is unavailable."))
                 .RenderAsync(approved.Organization.Id, new(trace.Presentation, await validator.ForPresentationAsync(trace.Context, ct)), ct, validatedLinks: true); }
             catch (Exception error) when (error is ArgumentException or Helpdesk.Application.Services.EmailTemplates.TemplateRenderException)
             { return IncidentReceiverContract.Problem(422, "incident-presentation-rejected"); }
@@ -160,7 +169,8 @@ public sealed class IncidentReceiver(HelpdeskDbContext db, IIncidentReceiverAuth
             var publicLink = Uri.TryCreate(web, UriKind.Absolute, out var publicOrigin) && publicOrigin.Scheme == "https" &&
                 publicOrigin.UserInfo.Length == 0 && publicOrigin.Query.Length == 0 && publicOrigin.Fragment.Length == 0
                 ? web + "/incidents/" + Uri.EscapeDataString(created.Id) : null;
-            var integrationReceipt = new AutomationIncidentReceipt(groupId == null ? AutomationTraceContract.IncidentVersion : IncidentQueueContract.Version,
+            var integrationReceipt = new AutomationIncidentReceipt(authored is not null ? AuthoredIncidentContract.Version :
+                groupId == null ? AutomationTraceContract.IncidentVersion : IncidentQueueContract.Version,
                 receiverId.Value.ToString("D"), approved.Source.SourceNamespaceId.ToString("D"), sourceId.ToString("D"), key,
                 fingerprint, "committed", created.Id, created.TrackingId, created.OrganizationId!, created.CustomerId!,
                 receipt.CommittedAtUtc, receipt.Location, publicLink, trace.Context.FlowRunId, trace.Context.ActionId,
@@ -193,9 +203,35 @@ public sealed class IncidentReceiver(HelpdeskDbContext db, IIncidentReceiverAuth
         var receipt = await db.IncidentCreateReceipts.AsNoTracking().SingleOrDefaultAsync(x =>
             x.SourceNamespaceId == approved.Source.SourceNamespaceId && x.Key == key, ct);
         if (receipt == null || queued != (receipt.AssignedSupportGroupId != null)) return Results.NotFound();
+        if (AuthoredIncidentPresentation.IsAuthoredReceipt(receipt.AcceptedJson) &&
+            !await MaySendReportsAsync(principal, sourceId, approved, ct))
+            return IncidentReceiverContract.Problem(403, "authored-reports-not-approved");
         if (receipt.AssignedSupportGroupId is { } groupId && !await CanUseQueueAsync(approved, groupId, ct))
             return IncidentReceiverContract.Problem(403, "queue-not-authorized");
         return Replay(receipt, approved, null, http);
+    }
+
+    internal async Task<AuthorizedIncidentSource?> ResolveAuthoredAsync(ClaimsPrincipal principal, Guid sourceId, CancellationToken ct)
+    {
+        var approved = await authorization.ResolveAsync(principal, sourceId, IncidentReceiverOperation.Create, ct);
+        return approved is not null && await MaySendReportsAsync(principal, sourceId, approved, ct) ? approved : null;
+    }
+
+    private async Task<bool> MaySendReportsAsync(ClaimsPrincipal principal, Guid sourceId, AuthorizedIncidentSource approved, CancellationToken ct)
+    {
+        var report = await authorization.ResolveAsync(principal, sourceId, IncidentReceiverOperation.AuthoredReport, ct);
+        return report?.Source.SourceNamespaceId == approved.Source.SourceNamespaceId &&
+            report.Organization.Id == approved.Organization.Id && report.Customer.Id == approved.Customer.Id;
+    }
+
+    internal async Task<IResult?> ValidateQueueAsync(AuthorizedIncidentSource approved, string groupId, string? assigneeId, CancellationToken ct)
+    {
+        if (!await CanUseQueueAsync(approved, groupId, ct))
+            return IncidentReceiverContract.Problem(403, "queue-not-authorized");
+        if (!string.IsNullOrWhiteSpace(assigneeId) && (queueAccess is null ||
+            !await AssigneeQueries.CanAssignToQueueAsync(db, queueAccess, TicketType.Incident, approved.Organization.Id, groupId, assigneeId, ct)))
+            return IncidentReceiverContract.Problem(422, "invalid-incident-target", "assignedToId");
+        return null;
     }
 
     private async Task<bool> CanUseQueueAsync(AuthorizedIncidentSource source, string groupId, CancellationToken ct) =>
@@ -230,7 +266,7 @@ public sealed class IncidentReceiver(HelpdeskDbContext db, IIncidentReceiverAuth
     /// <summary>Execution strategy and losing-writer retries always use fresh scoped contexts and captured-effect buffers.</summary>
     public static async Task<IResult> ExecuteCreateAsync(IServiceProvider services, ClaimsPrincipal principal,
         Guid sourceId, string key, CreateIncidentDto dto, HttpContext http, CancellationToken ct, AutomationIncidentCreate? trace = null,
-        string? groupId = null)
+        string? groupId = null, AuthoredIncidentPresentation? authored = null)
     {
         var strategy = services.GetRequiredService<HelpdeskDbContext>().Database.CreateExecutionStrategy();
         return await strategy.ExecuteAsync(async () =>
@@ -241,7 +277,7 @@ public sealed class IncidentReceiver(HelpdeskDbContext db, IIncidentReceiverAuth
                 try
                 {
                     return await scope.ServiceProvider.GetRequiredService<IncidentReceiver>()
-                        .CreateAsync(principal, sourceId, key, dto, http, ct, trace, groupId);
+                        .CreateAsync(principal, sourceId, key, dto, http, ct, trace, groupId, authored);
                 }
                 catch (Exception error) when (attempt < 3 && IsCompetingWriter(error))
                 {

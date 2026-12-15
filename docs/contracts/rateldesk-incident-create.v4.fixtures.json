@@ -1,0 +1,79 @@
+{
+  "create": {
+    "contractVersion": "rateldesk.incident-create.v4",
+    "assignedSupportGroupId": "support-group",
+    "target": {
+      "organizationId": "demo-org",
+      "customerId": "demo-customer",
+      "assignedToId": null,
+      "categoryIds": [],
+      "priority": 2
+    },
+    "presentation": {
+      "mode": "netratel",
+      "templateId": "sensor:19b97b05-ea2d-4dbe-90d2-1aefc51f1051",
+      "revision": "8",
+      "schemaVersion": "netratel.incident-context.v2",
+      "contentDigest": "82005a242ba06b49aa7b10d348aa97c506d9b16346c25ef846911bea568aea01",
+      "layoutDigest": "b5c89d629494e9529ba4a2840529abd731c47bd27a897dee31ad712efcffde42"
+    },
+    "context": {
+      "schemaVersion": "netratel.incident-context.v2",
+      "sourceKind": "sensor",
+      "origin": null,
+      "nativeRequestId": null,
+      "definition": {
+        "id": "271e828a-4b11-4c00-ab94-ab0c8cd42d7f",
+        "name": "Checkout"
+      },
+      "executionId": null,
+      "flowRunId": "33333333-3333-4333-8333-333333333333",
+      "actionId": "44444444-4444-4444-8444-444444444444",
+      "sourceOutcome": "Failed",
+      "startedAtUtc": null,
+      "completedAtUtc": null,
+      "totals": null,
+      "targets": [],
+      "omittedTargets": 0,
+      "evidenceState": "available",
+      "links": [
+        {
+          "kind": "monitoring-occurrence",
+          "label": "View occurrence",
+          "url": "https://peer.example.test/monitoring?tenantId=17\u0026alert=31496b73-6a3c-4f85-893e-3e51c7e9626b"
+        }
+      ],
+      "sensor": {
+        "tenant": "Example tenant",
+        "sensorName": "Checkout",
+        "protocol": "HTTP",
+        "targetLabel": "HTTP endpoint",
+        "probeLocation": "Server",
+        "availability": "Down",
+        "status": "UnexpectedStatus",
+        "consecutiveFailures": 3,
+        "failureThreshold": 3,
+        "checkIntervalSeconds": 60,
+        "failureCondition": "Expected HTTP 200\u2013299",
+        "observedAtUtc": "2026-12-15T05:30:00+00:00",
+        "responseMilliseconds": 241,
+        "httpStatus": 503,
+        "dnsAnswers": null,
+        "certificateExpiresAtUtc": null
+      },
+      "alertSource": {
+        "occurrenceId": "31496b73-6a3c-4f85-893e-3e51c7e9626b",
+        "clientId": null
+      }
+    },
+    "report": {
+      "subject": "Checkout returned HTTP 503",
+      "primaryHtml": "\u003Ch2\u003ECheckout\u003C/h2\u003E\u003Cp\u003EReceived \u003Cstrong\u003EHTTP 503\u003C/strong\u003E instead of HTTP 200\u2013299.\u003C/p\u003E",
+      "primaryText": "Checkout Received HTTP 503 instead of HTTP 200\u2013299.",
+      "staffHtml": "\u003Ch3\u003EProbe details\u003C/h3\u003E\u003Ctable\u003E\u003Ctbody\u003E\u003Ctr\u003E\u003Cth\u003EProbe\u003C/th\u003E\u003Ctd colspan=\u00222\u0022\u003EServer\u003C/td\u003E\u003C/tr\u003E\u003C/tbody\u003E\u003C/table\u003E\u003Cp\u003EUnexpectedStatus\u003C/p\u003E",
+      "staffText": "Probe details Probe Server UnexpectedStatus",
+      "evidenceDigest": "20d57994d13c89d93a5ce37e55997a3371fa48e17b0468b0211b92bf67061dc0"
+    }
+  },
+  "fingerprint": "f9040ef99033050a169d754f48b02ce9ea3f86f95f457fe97efa702ed5bc08ac"
+}

@@ -66,6 +66,43 @@ also removes the pair credentials. An unused pairing can be deleted. Any
 peer cleanup runs automatically; an offline peer has not acknowledged it.
 Existing incidents, receipts, Flow runs and task history remain intact.
 
+## Choose a monitoring or sensor report
+
+Standard messages and previously selected template revisions keep their
+existing behavior. To try the richer built-in reports, refresh the connector
+catalogue in a compatible NetRatel version and preview revision 3 of the
+monitoring or sensor report. Review the customer subject, message, and staff
+evidence before explicitly updating the Flow. The catalogue adds these
+revisions for callers requesting typed v2 alerts, `primaryMessage=true` and
+`evidenceSummary=true`. Revision 3 explains the measured reading or check
+failure and distinguishes a threshold breach from an unavailable probe.
+It uses the observations supplied by the source. Legacy sensor evidence
+has no poll timeline, first failure or last success.
+
+To send a published report designed in NetRatel, upgrade the RatelDesk API
+and Web first, then the paired NetRatel installation. This receiver change
+uses existing incident, report and receipt records and needs no database
+migration.
+
+1. In **System connections**, choose **View** for the intended mapping.
+   Confirm the NetRatel tenant, RatelDesk organization and incident customer.
+   Enable **Create incidents** and **Allow NetRatel to supply customer messages
+   and staff reports**, then select **Save**. Existing mappings leave this
+   capability off. Grant it only to a trusted producer. It lets NetRatel
+   author content that customers can read.
+2. Approve any named destinations separately. In NetRatel, choose a published
+   report for the selected source and preview each audience. A missing
+   capability, revoked authorization or incompatible revision blocks delivery.
+3. In a disposable test mapping, verify the original message and **Plain text**
+   in the incident's **Messages** tab. Inspect **Staff automation report and
+   source links** as a technician. Check the queue and receipt against the
+   Flow run. Only the primary content belongs in customer-facing surfaces.
+4. Before disabling the capability or rolling back either peer, pause new
+   dispatches, reconcile pending deliveries using their original receipts,
+   then explicitly update affected Flows to a supported mode. Clear the
+   authored-reports checkbox and save. Accepted incidents retain their
+   original content and assignment history.
+
 ## Route monitoring incidents to a named queue
 
 1. Create the destination support groups and grant their active members

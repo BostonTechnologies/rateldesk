@@ -32,3 +32,30 @@ for (const mode of reviewModes) test(`internal templates and reciprocal automati
   }
  });
 });
+
+for (const mode of reviewModes.filter(m => m.zoom === 1 && !m.custom && m.width !== 1366))
+ test(`authored alert separates primary and staff messages ${modeName(mode)}`, async ({ browser, request }, info) => {
+  const fixtures = 'http://127.0.0.1:18600/fixture/';
+  const origin = 'https://127.0.0.1:5190';
+  await request.get(fixtures + 'reset');
+  const result = await request.get(fixtures + 'authored-report');
+  expect(await result.json()).toEqual({ synthetic: true });
+  await reviewPage(browser, origin, mode, async page => {
+   await reviewOpen(page, origin, '/incidents/incidents-1');
+   await page.getByRole('tab', { name: 'Messages', exact: true }).click();
+   const primary = page.locator('.ticket-message-container');
+   const frame = primary.frameLocator('iframe[title="Original email content"]');
+   await expect(frame.getByText('HTTP 503', { exact: true })).toBeVisible();
+   await expect(frame.locator('body')).not.toContainText(/UnexpectedStatus|peer\.example\.test/);
+   const staff = page.getByRole('region', { name: 'Staff automation details' });
+   await expect(staff.getByText('UnexpectedStatus')).not.toBeVisible();
+   await reviewCapture(page, info, mode, 'authored-message', []);
+   await primary.getByRole('button', { name: 'Plain text' }).click();
+   await expect(primary).toContainText('Checkout Received HTTP 503 instead of HTTP 200–299.');
+   await expect(primary).not.toContainText(/UnexpectedStatus|peer\.example\.test/);
+   await staff.getByText('Staff automation report and source links').click();
+   await expect(staff.getByText('UnexpectedStatus')).toBeVisible();
+   await expect(staff.getByRole('cell', { name: 'Server', exact: true })).toBeVisible();
+   await reviewCapture(page, info, mode, 'authored-staff', []);
+  });
+ });
