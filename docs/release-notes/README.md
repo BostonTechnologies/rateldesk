@@ -1,5 +1,6 @@
 # Release notes
 
+- [0.1.4-beta.21](0.1.4-beta.21.md) adds opt-in NetRatel reports with separate customer and staff content.
 - [0.1.4-beta.17](0.1.4-beta.17.md) formats disk capacity in infrastructure incident reports.
 - [0.1.4-beta.15](0.1.4-beta.15.md) scopes Support Groups by organization and consolidates Administration navigation.
 - [0.1.4-beta.14](0.1.4-beta.14.md) adds source-specific incident queue approval in System Connections.
