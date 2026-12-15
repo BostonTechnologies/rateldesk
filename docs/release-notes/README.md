@@ -1,5 +1,6 @@
 # Release notes
 
+- [0.1.4-beta.22](0.1.4-beta.22.md) restores interrupted pairing and shows whether peer cleanup was confirmed.
 - [0.1.4-beta.21](0.1.4-beta.21.md) adds opt-in NetRatel reports with separate customer and staff content.
 - [0.1.4-beta.17](0.1.4-beta.17.md) formats disk capacity in infrastructure incident reports.
 - [0.1.4-beta.15](0.1.4-beta.15.md) scopes Support Groups by organization and consolidates Administration navigation.
