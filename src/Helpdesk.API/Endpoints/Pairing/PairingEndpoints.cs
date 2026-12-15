@@ -10,6 +10,7 @@ using Helpdesk.Shared.Pairing;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Http.Resilience;
 
 namespace Helpdesk.API.Endpoints.Pairing;
 
@@ -23,6 +24,15 @@ public static partial class PairingEndpoints
         services.AddMemoryCache();
         services.AddHttpClient(PairingTransport.ClientName, c => c.Timeout = Timeout.InfiniteTimeSpan)
             .ConfigurePrimaryHttpMessageHandler(() => IntegrationSafeHttpMessageHandler.Create(allowPrivateHttp: true));
+        // A single dispatch belongs to the persisted operation. A default HTTP retry could
+        // redeem a code again or hide a dropped acknowledgement before the operator sees it.
+        services.AddHttpClient(PairingTransport.SetupClientName, c => c.Timeout = Timeout.InfiniteTimeSpan)
+            .ConfigurePrimaryHttpMessageHandler(() => IntegrationSafeHttpMessageHandler.Create(allowPrivateHttp: true))
+            .ConfigureAdditionalHttpMessageHandlers((handlers, _) =>
+            {
+                for (var i = handlers.Count - 1; i >= 0; i--)
+                    if (handlers[i] is ResilienceHandler) handlers.RemoveAt(i);
+            });
         services.AddHostedService<PairingCleanupWorker>();
         services.AddRateLimiter(o => o.AddPolicy(ExchangeRate, http => RateLimitPartition.GetFixedWindowLimiter(http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
             _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(1), QueueLimit = 0, AutoReplenishment = true })));
@@ -42,6 +52,14 @@ public static partial class PairingEndpoints
         var admin = app.MapGroup("/api/v1/admin/system-connections").WithTags("System connections").RequireAuthorization(ServiceIdentityServiceCollectionExtensions.ManagementPolicy);
         admin.MapGet("/", (HttpContext http, SystemPairingService service, CancellationToken ct) => RunAsync(http, async () => Results.Ok(await service.ListAsync(await OwnerAsync(http, ct), ct))));
         admin.MapPost("/code", (HttpContext http, SystemPairingService service, CancellationToken ct) => RunAsync(http, async () => Results.Ok(await service.GenerateAsync(await OwnerAsync(http, ct), ct)))).RequireRateLimiting(ServiceIdentityServiceCollectionExtensions.SensitiveRateLimiter);
+        admin.MapGet("/activity", (Guid? operationId, HttpContext http, SystemPairingService service, CancellationToken ct) =>
+            RunAsync(http, async () => Results.Ok(await service.ActivityAsync(await OwnerAsync(http, ct), operationId, ct))));
+        admin.MapPost("/operations/{operationId:guid}/resume", (Guid operationId, HttpContext http, SystemPairingService service, CancellationToken ct) =>
+            RunAsync(http, async () => Results.Ok(await service.ResumeAsync(operationId, await OwnerAsync(http, ct), ct))))
+            .RequireRateLimiting(ServiceIdentityServiceCollectionExtensions.SensitiveRateLimiter);
+        admin.MapPost("/discovery-check", (PairingDiscoveryCheck request, HttpContext http, SystemPairingService service, CancellationToken ct) =>
+            RunAsync(http, async () => Results.Ok(await service.CheckAsync(request.Address, await OwnerAsync(http, ct), ct))))
+            .RequireRateLimiting(ServiceIdentityServiceCollectionExtensions.SensitiveRateLimiter);
         admin.MapPost("/pair", (PairingConnectRequest request, HttpContext http, SystemPairingService service, CancellationToken ct) => RunAsync(http, async () => Results.Ok(await service.ConnectAsync(request, await OwnerAsync(http, ct), ct))));
         admin.MapGet("/{pairId}/directory/search", (string pairId, string kind, string? organizationId, string? q,
             string? id, int? limit, HttpContext http, SystemPairingService service, CancellationToken ct) => RunAsync(http, async () =>
@@ -100,8 +118,14 @@ public static partial class PairingEndpoints
     private static async Task<IResult> RunAsync(HttpContext http, Func<Task<IResult>> action)
     {
         http.Response.Headers.CacheControl = "no-store";
+        if (Guid.TryParseExact(http.Request.Headers["X-Correlation-Id"].ToString(), "N", out var operation))
+        {
+            var log = http.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("SystemPairing");
+            log.LogInformation("Serving pairing request Replica={Replica} OperationId={OperationId} Method={Method} Endpoint={Endpoint}",
+                PairingTransport.Replica, operation, http.Request.Method, (http.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText);
+        }
         try { return await action(); }
-        catch (PairingFailure failure) { return await FailureAsync(http, failure.Status, failure.Code, failure.Message, failure.Diagnostic); }
+        catch (PairingFailure failure) { return await FailureAsync(http, failure.Status, failure.Code, failure.Message, failure.Diagnostic, failure.Hop); }
         catch (Exception ex) when (PairingDatabaseConflict.IsConflict(ex)) { return await FailureAsync(http, 409, "connection_changed", "Another operation changed this connection. Refresh and retry this same connection."); }
         catch (global::System.Data.Common.DbException) { return await FailureAsync(http, 409, "connection_changed", "Another operation changed this connection. Refresh and retry the same connection."); }
         catch (DbUpdateException) { return await FailureAsync(http, 409, "connection_changed", "Another operation changed this connection. Refresh and retry the same connection."); }
@@ -109,15 +133,15 @@ public static partial class PairingEndpoints
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or global::System.Text.Json.JsonException or global::System.Security.Cryptography.CryptographicException)
         { return await FailureAsync(http, 503, "connection_operation_failed", "The connection could not complete this operation. Review the saved form and use the reference in the scoped operational log."); }
     }
-    private static async Task<IResult> FailureAsync(HttpContext http, int status, string code, string message, PairingReadinessDiagnostic? diagnostic = null)
+    private static async Task<IResult> FailureAsync(HttpContext http, int status, string code, string message, PairingReadinessDiagnostic? diagnostic = null, PairingHop? hop = null)
     {
         diagnostic = PairingReadinessDiagnostics.IsValid(diagnostic) ? diagnostic : null;
-        var reference = diagnostic?.Reference ?? Guid.NewGuid().ToString("N");
+        var reference = hop?.Reference ?? diagnostic?.Reference ?? Guid.NewGuid().ToString("N");
         var logger = http.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("SystemPairing");
-        if (diagnostic is null) logger.LogWarning("Connection operation failed. Code={Code} Reference={Reference}", code, reference);
+        if (diagnostic is null) logger.LogWarning("Connection operation failed. Code={Code} Reference={Reference} Stage={Stage} Reason={Reason}", code, reference, hop?.Stage, hop?.Reason);
         else logger.LogWarning("Connection operation failed. Code={Code} Stage={Stage} Reason={Reason} PeerHttpStatus={PeerHttpStatus} Reference={Reference}",
             code, diagnostic.Stage, diagnostic.Code, diagnostic.HttpStatus, reference);
-        if (status >= 500 && http.Request.Path.StartsWithSegments("/api/v1/admin/system-connections") && !HttpMethods.IsGet(http.Request.Method))
+        if (status >= 500 && http.Request.Path != "/api/v1/admin/system-connections/discovery-check" && http.Request.Path.StartsWithSegments("/api/v1/admin/system-connections") && !HttpMethods.IsGet(http.Request.Method))
         {
             var actor = http.User.FindFirstValue(ClaimTypes.NameIdentifier);
             var cache = http.RequestServices.GetRequiredService<IMemoryCache>();
@@ -138,7 +162,7 @@ public static partial class PairingEndpoints
                 }
             }
         }
-        return Results.Json(new { code, message, reference, diagnostic }, statusCode: status);
+        return Results.Json(new { code, message, reference, diagnostic, hop }, statusCode: status);
     }
 }
 

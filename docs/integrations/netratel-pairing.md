@@ -32,6 +32,80 @@ card shows **Setup required** and **Continue setup**; resume that record instead
 of generating a replacement code or duplicate connection. Setup opens in a
 focused dialog with bounded scrolling and stable actions.
 
+## Recover a pairing
+
+After a reload or disconnect, sign in as the same administrator, open
+**System connections** and refresh **Pairing activity**. The server retains
+the protected request for a ten-minute retry window. Never paste a code,
+request body or key into a support ticket.
+
+| What you see | What to do |
+| --- | --- |
+| Discovery failed before submission | Check the reported origin, DNS and trusted certificate. Retry the form while the code is valid. |
+| Awaiting peer confirmation | Select **Resume pairing**. A missing response can mean the peer has already accepted the code. |
+| Peer committed | Check local storage and the shared Data Protection key ring. Select **Resume pairing** to finish locally. |
+| Pairing complete | Use **Continue setup** for an unmapped pair. Review existing mappings before adding another. |
+| Rejected, expired or superseded | Check the connection list on both products. Generate a fresh code only if a new pairing is needed. |
+
+The signed-in administrator can inspect recent outcomes at
+`GET /api/v1/admin/system-connections/activity` and filter attempts by
+`?operationId=<guid>`. The **Resume pairing** action calls
+`POST /api/v1/admin/system-connections/operations/{operationId}/resume`
+without a code. It rechecks authority and the original generation. An old
+peer can replay its existing signed receipt without supporting these admin
+routes. A peer with older diagnostics may give less detail.
+
+After deletion, refresh activity to check the mapping or pair. Local
+revocation is immediate. **Peer cleanup pending** means delivery is queued.
+**Peer cleanup confirmed** requires the authenticated delete acknowledgement.
+A rejected credential or lost reply leaves the outcome unconfirmed. If retries
+run out, check the peer's list before taking further action. A replacement
+generation supersedes old cleanup. The worker clears delivery secrets on a
+terminal outcome and retains the outcome for seven days beyond the delivery
+window. The UI shows up to 25 recent attempts and 25 recent cleanup records.
+
+## Check each API replica
+
+Use the normal trusted HTTPS ingress, including the deployment's existing
+backend selection or affinity controls. From the signed-in administrator's
+browser on each product, run the following in the developer console. Replace
+the example with the other product's Web origin. Repeat for each API backend
+in both directions. Keep the session on its own origin. The request invokes
+only signed discovery from the serving API and never submits a pairing code.
+
+```js
+const response = await fetch('/api/v1/admin/system-connections/discovery-check', {
+  method: 'POST',
+  headers: {
+    'Content-Type': 'application/json',
+    'X-Requested-With': 'XMLHttpRequest',
+    'X-NetRatel-Account-Request': '1'
+  },
+  body: JSON.stringify({ address: 'https://peer.example.test' })
+})
+console.table(await response.json())
+```
+
+Record each serving replica, operation ID and result. Compare the advertised
+Web and API origins with the expected configuration. Require the same
+installation ID and identity hash for every route to one product. The peer
+checks fresh signed challenges on both origins using normal DNS, vetted
+addresses and trusted TLS. Exercise **both** NetRatel ingress destinations
+from RatelDesk. Match each operation ID in the destination's SystemPairing
+logs to confirm which API handled discovery. If routing cannot reach every
+replica, coverage is incomplete. Matching metadata alone cannot prove shared
+state. Verify the database and shared key ring configuration as well.
+
+For a failure, match the displayed reference to the server log. Compare
+`Stage`, `Reason`, `Replica`, `ElapsedMs` and `OperationId`. Follow a peer
+reference into the reverse discovery log if present. Correct DNS, routing,
+the advertised origin or the trust chain on the failing path and record a
+second check from the same replica. Keep normal certificate and address
+validation enabled. The discovery sequence shares 16 seconds. The 23-second
+exchange leaves time for reverse discovery and commit. The previous NetRatel
+15-second exchange could expire before even one 20-second RatelDesk
+discovery deadline. That timing alone cannot identify a past failed hop.
+
 ## Manage a connection
 
 The cards separate the provider/connection identity, source tenant and destination

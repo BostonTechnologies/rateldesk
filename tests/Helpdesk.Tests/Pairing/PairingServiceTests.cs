@@ -21,6 +21,79 @@ public sealed class PairingServiceTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task Retained_request_survives_restart_and_cleanup_is_fenced_to_its_generation(bool postgres)
+    {
+        await using var h = await IncidentReceiverTests.Harness.CreateAsync(postgres, serviceIdentity: true);
+        using var peer = new PairingTestPeer(h.SourceId) { DropNextResponse = true };
+        var clock = new PairingTestClock();
+        var operation = Guid.NewGuid();
+        var request = new PairingConnectRequest(peer.Metadata.WebOrigin, "ABCD-2345", operation.ToString("D"));
+        await using (var initial = h.App.Services.CreateAsyncScope())
+        {
+            var service = peer.Service(initial.ServiceProvider, clock);
+            var error = await Assert.ThrowsAsync<PairingFailure>(() => service.ConnectAsync(request, "owner", default));
+            Assert.Equal("exchange", error.Hop!.Stage);
+            Assert.Contains("unknown", error.Message);
+            Assert.DoesNotContain("private", error.Message);
+        }
+        await h.RestartAsync();
+        await using var scope = h.App.Services.CreateAsyncScope();
+        var api = peer.Service(scope.ServiceProvider, clock);
+        var saved = await api.ActivityAsync("owner", operation, default);
+        Assert.Equal("awaiting-peer", Assert.Single(saved.Operations).State);
+        Assert.DoesNotContain(request.PairingCode, JsonSerializer.Serialize(saved));
+        var pair = await api.ResumeAsync(operation, "owner", default);
+        Assert.Equal(pair, await api.ResumeAsync(operation, "owner", default));
+        Assert.Equal("complete", Assert.Single((await api.ActivityAsync("owner", operation, default)).Operations).State);
+        Assert.Equal(2, peer.Offers.Count);
+        Assert.Equal(peer.Offers[0], peer.Offers[1]);
+        var generation = (await api.PairAsync(pair.PairId, default)).Generation;
+        await api.DeleteAsync(pair.PairId, null, "owner", true, default);
+        peer.Unavailable = true;
+        await api.CleanupAsync(default);
+        Assert.Equal("pending", Assert.Single((await api.ActivityAsync("owner", null, default)).Cleanups).State);
+        Assert.Equal(410, (await Assert.ThrowsAsync<PairingFailure>(() => api.ResumeAsync(operation, "owner", default))).Status);
+        peer.Unavailable = false;
+        clock.Advance(TimeSpan.FromMinutes(3));
+        var fresh = Guid.NewGuid();
+        var next = await api.ConnectAsync(request with { OperationId = fresh.ToString("D"), PairingCode = "WXYZ-6789" }, "owner", default);
+        await api.CleanupAsync(default);
+        Assert.Equal(0, peer.DeleteCalls);
+        Assert.Equal("superseded", Assert.Single((await api.ActivityAsync("owner", operation, default)).Cleanups).State);
+        Assert.Equal(410, (await Assert.ThrowsAsync<PairingFailure>(() =>
+            api.DeleteAsync(pair.PairId, null, null, false, default, generation))).Status);
+        Assert.Equal(next, Assert.Single(await api.ListAsync("owner", default)));
+        clock.Advance(TimeSpan.FromMinutes(11));
+        Assert.Equal("expired", Assert.Single((await api.ActivityAsync("owner", fresh, default)).Operations).State);
+        Assert.Equal(410, (await Assert.ThrowsAsync<PairingFailure>(() => api.ResumeAsync(fresh, "owner", default))).Status);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.NoContent, "reconciled")]
+    [InlineData(HttpStatusCode.Unauthorized, "unconfirmed")]
+    [InlineData(HttpStatusCode.ServiceUnavailable, "exhausted")]
+    public async Task Only_an_acknowledged_delete_confirms_peer_cleanup(HttpStatusCode status, string outcome)
+    {
+        await using var h = await IncidentReceiverTests.Harness.CreateAsync(false, serviceIdentity: true);
+        using var peer = new PairingTestPeer(h.SourceId) { DeleteStatus = status };
+        var clock = new PairingTestClock();
+        await using var scope = h.App.Services.CreateAsyncScope();
+        var api = peer.Service(scope.ServiceProvider, clock);
+        var pair = await api.ExchangeAsync(peer.Exchange((await api.GenerateAsync("owner", default)).Code), default);
+        await api.DeleteAsync(pair.PairId, null, "owner", true, default);
+        for (var i = 0; i < 4; i++)
+        {
+            await api.CleanupAsync(default);
+            clock.Advance(TimeSpan.FromMinutes(5));
+        }
+        Assert.Equal(outcome, Assert.Single((await api.ActivityAsync("owner", null, default)).Cleanups).State);
+        Assert.Equal(outcome == "exhausted" ? 3 : 1, peer.DeleteCalls);
+        Assert.Empty((await scope.ServiceProvider.GetRequiredService<HelpdeskDbContext>().Set<PairingCleanup>().SingleAsync()).ProtectedRequest);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task Code_is_five_minutes_replaced_and_single_use_with_exact_bounded_restart_retry(bool postgres)
     {
         await using var h = await IncidentReceiverTests.Harness.CreateAsync(postgres, serviceIdentity: true);
@@ -273,6 +346,10 @@ internal sealed class PairingTestPeer : HttpMessageHandler, IHttpClientFactory
     public PairingMetadata Metadata { get; }
     public bool FailSave { get; set; }
     public bool Unavailable { get; set; }
+    public bool DropNextResponse { get; set; }
+    public HttpStatusCode DeleteStatus { get; set; } = HttpStatusCode.NoContent;
+    public int DeleteCalls { get; private set; }
+    public List<PairingExchangeRequest> Offers { get; } = [];
     public string TestMessage { get; set; } = "Synthetic selected read check";
     public bool TestSuccess { get; set; } = true;
     public object? TestDiagnostic { get; set; }
@@ -346,6 +423,12 @@ internal sealed class PairingTestPeer : HttpMessageHandler, IHttpClientFactory
         if (path.EndsWith("/exchange", StringComparison.Ordinal))
         {
             var offered = (await request.Content!.ReadFromJsonAsync<PairingExchangeRequest>(Json, ct))!; OfferedInboundSecret = offered.InboundSecret;
+            Offers.Add(offered);
+            if (DropNextResponse)
+            {
+                DropNextResponse = false;
+                throw new IOException("private-upstream-details");
+            }
             var response = new PairingExchangeResponse(SystemPairingService.PairId(offered.Peer.InstallationId, Metadata.InstallationId), Metadata, InboundSecret);
             return Ok(response with { Signature = Convert.ToBase64String(key.SignData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(response, Json)), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)) });
         }
@@ -358,6 +441,12 @@ internal sealed class PairingTestPeer : HttpMessageHandler, IHttpClientFactory
             var saved = await request.Content!.ReadFromJsonAsync<PairingSaveRequest>(Json, ct);
             var automation = saved!.Mapping.RunAutomation ? new PairingBusinessCredential("nrpair_synthetic", InboundSecret, Metadata.ApiOrigin + "/connect/token", "netratel.services", Metadata.ApiOrigin + "/services", ["netratel.orchestration.read", "netratel.orchestration.invoke"], null, null) : null;
             return Ok(new PairingSaveResponse(saved.Mapping, automation));
+        }
+        if (request.Method == HttpMethod.Delete)
+        {
+            DeleteCalls++;
+            Xunit.Assert.True(Guid.TryParseExact(request.Headers.GetValues("X-Correlation-Id").Single(), "N", out _));
+            return new(DeleteStatus);
         }
         throw new InvalidOperationException("Unexpected synthetic pairing route.");
     }

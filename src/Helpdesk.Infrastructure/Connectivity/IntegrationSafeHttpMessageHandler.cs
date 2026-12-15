@@ -1,3 +1,4 @@
+using Helpdesk.Infrastructure.Pairing;
 using System.Net;
 using System.Net.Sockets;
 
@@ -25,6 +26,12 @@ public static class IntegrationSafeHttpMessageHandler
             AllowAutoRedirect = false,
             UseProxy = false,
             ConnectTimeout = TimeSpan.FromSeconds(10)
+        };
+        handler.PlaintextStreamFilter = (context, _) =>
+        {
+            if (context.InitialRequestMessage.Options.TryGetValue(PairingTransport.NetworkStage, out var stage))
+                stage("response-headers");
+            return ValueTask.FromResult(context.PlaintextStream);
         };
         handler.ConnectCallback = (context, cancellationToken) => ConnectAsync(context, cancellationToken, allowPrivateHttp, protocolEndpoint, hooks, currentAllowPrivateHttp);
         return handler;
@@ -93,6 +100,8 @@ public static class IntegrationSafeHttpMessageHandler
             defaultAllowPrivateHttp || request.Options.TryGetValue(AllowPrivateHttpOption, out var allowed) && allowed;
         if (protocolEndpoint is not null)
             IntegrationEndpointPolicy.ValidateSignalRRequest(protocolEndpoint, requestUri, allowPrivateHttp);
+        request.Options.TryGetValue(PairingTransport.NetworkStage, out var stage);
+        stage?.Invoke("dns");
         var addresses = await ResolveAddressesAsync(context.DnsEndPoint.Host, cancellationToken, hooks);
         // A reload during DNS resolution must also remove the old request's opt-in.
         if (currentAllowPrivateHttp is not null) allowPrivateHttp = currentAllowPrivateHttp();
@@ -101,6 +110,7 @@ public static class IntegrationSafeHttpMessageHandler
         else
             IntegrationEndpointPolicy.ValidateSignalRResolvedAddresses(protocolEndpoint, requestUri, addresses, "Netclaw SignalR endpoint", allowPrivateHttp);
 
+        stage?.Invoke("connect");
         SocketException? lastConnectionError = null;
         foreach (var address in addresses)
         {
@@ -114,9 +124,11 @@ public static class IntegrationSafeHttpMessageHandler
             }
             try
             {
-                return hooks is null
+                var stream = hooks is null
                     ? await OpenSocketAsync(address, context.DnsEndPoint.Port, cancellationToken)
                     : await hooks.Connect(address, context.DnsEndPoint.Port, cancellationToken);
+                stage?.Invoke(requestUri.Scheme == "https" ? "tls" : "response-headers");
+                return stream;
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {

@@ -13,7 +13,7 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace Helpdesk.Infrastructure.Pairing;
 
-public sealed class SystemPairingService(HelpdeskDbContext db, PairingTransport transport, PairingAuthority authority,
+public sealed partial class SystemPairingService(HelpdeskDbContext db, PairingTransport transport, PairingAuthority authority,
     IntegrationProviderSecretProtector secrets, IServicePublicSettingsResolver settings, ServiceSigningKeyStore keys,
     IServicePrincipalRegistry principals, TimeProvider time)
 {
@@ -64,7 +64,7 @@ public sealed class SystemPairingService(HelpdeskDbContext db, PairingTransport 
     public async Task<PairingExchangeResponse> ExchangeAsync(PairingExchangeRequest request, CancellationToken ct)
     {
         ValidateExchange(request);
-        var remote = await transport.DiscoverAsync(request.Peer.WebOrigin, ct);
+        var remote = await transport.DiscoverAsync(request.Peer.WebOrigin, ct, Guid.Parse(request.OperationId), reverse: true);
         if (remote != request.Peer || remote.Product != "netratel") throw new PairingFailure("peer_identity_mismatch", "The caller does not match the verified NetRatel installation.", 403);
         VerifyExchangeSignature(request);
         var metadata = await MetadataAsync(ct);
@@ -134,51 +134,6 @@ public sealed class SystemPairingService(HelpdeskDbContext db, PairingTransport 
         }
         if (rotateInbound) { pair.ProtectedExchangeRequest = null; pair.ConnectOperationId = null; }
         await db.SaveChangesAsync(ct);
-    }
-    public async Task<PairingConnectionDto> ConnectAsync(PairingConnectRequest request, string ownerId, CancellationToken ct)
-    {
-        var startedAt = time.GetUtcNow();
-        await authority.OwnerAsync(ownerId, ct);
-        if (!Guid.TryParse(request.OperationId, out _) || string.IsNullOrWhiteSpace(request.PairingCode)) throw new PairingFailure("invalid_pairing_request", "Enter a current pairing code and server address.");
-        var remote = await transport.DiscoverAsync(request.Address, ct);
-        if (remote.Product != "netratel") throw new PairingFailure("wrong_product", "Choose the NetRatel address.");
-        var metadata = await MetadataAsync(ct);
-        var existing = await db.Set<SystemPair>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == PairId(metadata.InstallationId, remote.InstallationId), ct);
-        if (existing?.State == "deleted" && existing.UpdatedAtUtc >= startedAt) throw new PairingFailure("connection_deleted", "This connection was deleted while pairing. Generate a new code to start again.", 409);
-        var pair = await EnsurePairAsync(metadata, remote, ownerId, ct);
-        if (Read<PairingMetadata>(pair.PeerJson).SigningPublicKey != remote.SigningPublicKey) throw new PairingFailure("peer_identity_changed", "The paired installation signing identity changed. Delete the connection before pairing this replacement.", 409);
-        PairingExchangeRequest exchange;
-        if (pair.ConnectOperationId == request.OperationId && pair.ProtectedExchangeRequest is not null)
-        {
-            exchange = Unprotect<PairingExchangeRequest>(pair.ProtectedExchangeRequest);
-            if (exchange.Code != request.PairingCode.Trim() || exchange.Peer != metadata) throw new PairingFailure("operation_changed", "This retry changed the original pairing request. Generate a fresh code for a different operation.", 409);
-        }
-        else
-        {
-            exchange = new(request.PairingCode.Trim(), request.OperationId, metadata, secrets.Unprotect(pair.ProtectedInboundSecret));
-            using var signing = await keys.GetSigningKeyAsync(ct);
-            exchange = exchange with { Signature = Convert.ToBase64String(signing.Rsa.SignData(Encoding.UTF8.GetBytes(Write(exchange)), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)) };
-            pair.ConnectOperationId = request.OperationId; pair.ProtectedExchangeRequest = Protect(exchange); pair.OwnerId = ownerId; pair.Revision++;
-            await db.SaveChangesAsync(ct);
-        }
-        var generation = pair.Generation; var revision = pair.Revision;
-        var response = await transport.SendAsync<PairingExchangeResponse>(remote.ApiOrigin, "/exchange", HttpMethod.Post, exchange, null, null, ct);
-        try
-        {
-            using var rsa = RSA.Create(); rsa.ImportSubjectPublicKeyInfo(Convert.FromBase64String(remote.SigningPublicKey), out _);
-            if (!rsa.VerifyData(Encoding.UTF8.GetBytes(Write(response with { Signature = "" })), Convert.FromBase64String(response.Signature), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)) throw new CryptographicException();
-        }
-        catch (Exception ex) when (ex is CryptographicException or FormatException or ArgumentException)
-        { throw new PairingFailure("peer_identity_unproven", "The peer could not prove ownership of this pairing response.", 403); }
-        if (response.Peer != remote || response.PairId != pair.Id || !ValidSecret(response.InboundSecret)) throw new PairingFailure("invalid_exchange", "The pairing response does not match the selected installation.", 502);
-        db.Entry(pair).State = EntityState.Detached;
-        await using var finalization = await BeginAsync(ct); await LockPairAsync(response.PairId, ct);
-        pair = await db.Set<SystemPair>().SingleAsync(x => x.Id == response.PairId, ct);
-        if (pair.State == "deleted" || pair.Generation != generation || pair.ConnectOperationId != request.OperationId) throw new PairingFailure("connection_deleted", "This connection was deleted while pairing. Generate a new code to start again.", 409);
-        if (pair.ProtectedOutboundSecret is not null && Hash(secrets.Unprotect(pair.ProtectedOutboundSecret)) != Hash(response.InboundSecret)) await RenewGenerationAsync(pair, ct, rotateInbound: false);
-        pair.ProtectedOutboundSecret = secrets.Protect(response.InboundSecret); pair.State = "paired"; pair.PeerJson = Write(remote); pair.Revision++; pair.UpdatedAtUtc = time.GetUtcNow();
-        await db.SaveChangesAsync(ct); if (finalization is not null) await finalization.CommitAsync(ct);
-        return PairDto(pair);
     }
     private async Task<SystemPair> EnsurePairAsync(PairingMetadata local, PairingMetadata remote, string owner, CancellationToken ct)
     {
@@ -398,8 +353,10 @@ public sealed class SystemPairingService(HelpdeskDbContext db, PairingTransport 
         await db.Entry(pair).ReloadAsync(ct);
         if (pair.State == "deleted") return;
         if (expectedGeneration is { } generation && pair.Generation != generation) throw new PairingFailure("pairing_generation_changed", "An earlier deletion cannot change this renewed pairing.", 410);
-        var rows = await db.Set<SystemConnection>().Where(x => x.PairId == pairId && x.State != "deleted" && (mappingId == null || x.Id == mappingId)).ToListAsync(ct);
-        if (mappingId is { } deletedId && !await db.Set<SystemConnection>().AnyAsync(x => x.Id == deletedId, ct))
+        var rows = await db.Set<SystemConnection>().Where(x => x.PairId == pairId && x.PairGeneration == pair.Generation && x.State != "deleted" && (mappingId == null || x.Id == mappingId)).ToListAsync(ct);
+        if (mappingId is { } target && rows.Count == 0 && await db.Set<SystemConnection>().AnyAsync(x => x.Id == target, ct))
+            return;
+        if (mappingId is { } deletedId && rows.Count == 0)
         {
             var tombstone = new SystemConnection { Id = deletedId, PairId = pairId, PairGeneration = pair.Generation, OwnerId = pair.OwnerId, State = "deleted", MappingJson = "{}", UpdatedAtUtc = time.GetUtcNow() };
             db.Add(tombstone);
@@ -411,13 +368,33 @@ public sealed class SystemPairingService(HelpdeskDbContext db, PairingTransport 
             if (row.InboundPrincipalId is { } id) await principals.RevokeAsync(id, ct);
         }
         var last = !await db.Set<SystemConnection>().AnyAsync(x => x.PairId == pairId && x.State != "deleted" && !rows.Select(r => r.Id).Contains(x.Id), ct);
-        if (notifyPeer && pair.ProtectedOutboundSecret is not null)
+        if (notifyPeer)
         {
-            var local = await MetadataAsync(ct); var peer = Read<PairingMetadata>(pair.PeerJson);
-            db.Add(new PairingCleanup { ProtectedRequest = Protect(new CleanupRequest(peer.ApiOrigin, mappingId is null ? "/pair" : "/mappings/" + mappingId.Value.ToString("D"), secrets.Unprotect(pair.ProtectedOutboundSecret), local.InstallationId, Hash(secrets.Unprotect(pair.ProtectedInboundSecret)))), ExpiresAtUtc = time.GetUtcNow().AddHours(1) });
+            var cleanup = new PairingCleanup
+            {
+                OwnerId = actor, PairId = pair.Id, MappingId = mappingId, PairGeneration = pair.Generation,
+                ExpiresAtUtc = time.GetUtcNow().AddHours(1)
+            };
+            if (pair.ProtectedOutboundSecret is null)
+            {
+                // The response may have been lost after the peer accepted the exchange.
+                cleanup.Outcome = "unconfirmed";
+                cleanup.Reason = "no-credential";
+            }
+            else
+            {
+                var local = await MetadataAsync(ct);
+                var peer = Read<PairingMetadata>(pair.PeerJson);
+                var route = mappingId is null ? "/pair" : "/mappings/" + mappingId.Value.ToString("D");
+                cleanup.ProtectedRequest = Protect(new CleanupRequest(peer.ApiOrigin, route,
+                    secrets.Unprotect(pair.ProtectedOutboundSecret), local.InstallationId, Hash(secrets.Unprotect(pair.ProtectedInboundSecret))));
+            }
+            db.Add(cleanup);
         }
         if (last)
         {
+            await db.Set<PairingConnectAttempt>().Where(a => a.PairId == pairId && a.ProtectedResponse != null)
+                .ExecuteUpdateAsync(set => set.SetProperty(a => a.ProtectedResponse, (string?)null), ct);
             pair.State = "deleted"; pair.Revision++; pair.UpdatedAtUtc = time.GetUtcNow(); pair.InboundSecretHash = ""; pair.ProtectedInboundSecret = ""; pair.ProtectedOutboundSecret = null; pair.ProtectedExchangeRequest = null;
             var code = await db.Set<InstallationPairingCode>().SingleOrDefaultAsync(x => x.Id == 1, ct);
             if (code is not null) { code.ExpiresAtUtc = time.GetUtcNow(); code.Revision++; }
@@ -427,15 +404,66 @@ public sealed class SystemPairingService(HelpdeskDbContext db, PairingTransport 
     }
     public async Task CleanupAsync(CancellationToken ct)
     {
-        foreach (var expired in await db.Set<PairingRedemption>().Where(x => x.RetryUntilUtc <= time.GetUtcNow()).Take(64).ToListAsync(ct)) db.Remove(expired);
-        var rows = await db.Set<PairingCleanup>().OrderBy(x => x.ExpiresAtUtc).Take(10).ToListAsync(ct);
+        var now = time.GetUtcNow();
+        foreach (var expired in await db.Set<PairingRedemption>().Where(x => x.RetryUntilUtc <= now).Take(64).ToListAsync(ct))
+            db.Remove(expired);
+        await db.SaveChangesAsync(ct);
+        await db.Set<PairingConnectAttempt>().Where(x => x.ExpiresAtUtc <= now && x.ProtectedResponse != null)
+            .ExecuteUpdateAsync(set => set.SetProperty(x => x.ProtectedResponse, (string?)null), ct);
+        // Keep only nonsecret outcomes for seven days after the delivery window.
+        var cutoff = now.AddDays(-7);
+        var history = db.Set<PairingCleanup>();
+        await history.Where(x => x.Outcome != null && x.ExpiresAtUtc < cutoff).ExecuteDeleteAsync(ct);
+        var rows = await history.Where(x => x.Outcome == null && (x.NextAttemptAtUtc == null || x.NextAttemptAtUtc <= now || x.ExpiresAtUtc <= now))
+            .OrderBy(x => x.ExpiresAtUtc).Take(10).ToListAsync(ct);
         foreach (var row in rows)
         {
-            if (row.ExpiresAtUtc <= time.GetUtcNow() || row.Attempts >= 3) { db.Remove(row); continue; }
-            try { var request = Unprotect<CleanupRequest>(row.ProtectedRequest); await transport.SendAsync<bool>(request.Origin, request.Route, HttpMethod.Delete, null, request.Secret, request.PeerId, ct, callerHash: request.CallerHash); db.Remove(row); }
-            catch (PairingFailure) { row.Attempts++; }
+            if (await ReplacedAsync(row, ct)) Finish(row, "superseded");
+            else if (row.ExpiresAtUtc <= now || row.Attempts >= 3) Finish(row, "exhausted");
+            else
+            {
+                row.Attempts++;
+                try
+                {
+                    var request = Unprotect<CleanupRequest>(row.ProtectedRequest);
+                    await transport.DeliverDeleteAsync(request.Origin, request.Route, request.Secret,
+                        request.PeerId, request.CallerHash, row.Id, ct);
+                    row.Reason = null;
+                    Finish(row, "reconciled");
+                }
+                catch (PairingFailure error) when (error.Status is 401 or 403 or 404 or 410)
+                {
+                    row.Reason = "peer-rejected";
+                    Finish(row, "unconfirmed");
+                }
+                catch (Exception error) when (!ct.IsCancellationRequested && error is PairingFailure or HttpRequestException or
+                    IOException or OperationCanceledException or IntegrationProviderSecretUnavailableException)
+                {
+                    row.Reason = error switch
+                    {
+                        OperationCanceledException => "timeout",
+                        PairingFailure => "peer-unavailable",
+                        HttpRequestException or IOException => "transport",
+                        _ => "protected-state"
+                    };
+                    if (row.Attempts >= 3) Finish(row, "exhausted");
+                    else row.NextAttemptAtUtc = now.AddMinutes(Math.Min(60, 1 << row.Attempts));
+                }
+                if (await ReplacedAsync(row, ct)) Finish(row, "superseded");
+            }
+            // The attempts/outcome concurrency tokens prevent a late worker overwriting an acknowledgement.
+            await db.SaveChangesAsync(ct);
         }
-        await db.SaveChangesAsync(ct);
+    }
+
+    private Task<bool> ReplacedAsync(PairingCleanup row, CancellationToken ct) =>
+        db.Set<SystemPair>().AsNoTracking().AnyAsync(x => x.Id == row.PairId && row.PairGeneration != null &&
+            x.Generation != row.PairGeneration, ct);
+
+    private static void Finish(PairingCleanup row, string state)
+    {
+        row.Outcome = state;
+        row.ProtectedRequest = "";
     }
     public async Task<SystemPair> PairAsync(string id, CancellationToken ct) => await db.Set<SystemPair>().SingleOrDefaultAsync(x => x.Id == id && x.State == "paired", ct) ?? throw new PairingFailure("pairing_unavailable", "This system pairing is unavailable. Refresh the connection list.", 404);
     private async Task<SystemConnection> MappingAsync(SystemPair pair, Guid id, CancellationToken ct) => await db.Set<SystemConnection>().SingleOrDefaultAsync(x => x.Id == id && x.PairId == pair.Id && x.PairGeneration == pair.Generation && x.State != "deleted", ct) ?? throw new PairingFailure("mapping_unavailable", "This connection was deleted or is unavailable.", 404);

@@ -17,9 +17,11 @@ PUT `/mappings/{mappingId}`: `PairingSaveRequest(operationId, revision, mapping,
 
 POST `/mappings/{mappingId}/test`: returns `PairingTestResult(success, message, testedAtUtc)` checks current pair + mapped resource current authority + selected inbound/outbound scopes without incident/task. Optional.
 
-Pair/mapping generation and revision fences bind all asynchronous writes, retries and hidden cleanup so delayed operations cannot resurrect access or delete a newly paired generation.
+Pair/mapping generation and revision fences bind all asynchronous writes, retries and peer cleanup so delayed operations cannot resurrect access or delete a newly paired generation.
 
-DELETE `/mappings/{mappingId}` and DELETE `/pair` idempotently revoke local immediately; tombstones prevent resurrection. Last mapping removal deletes pair credential authority. Peer cleanup bounded background record is hidden, protected and expires; offline peer is never claimed to acknowledge.
+DELETE `/mappings/{mappingId}` and DELETE `/pair` idempotently revoke local immediately; tombstones prevent resurrection. Last mapping removal deletes pair credential authority. Delivery credentials stay protected until acknowledgement, supersession or exhaustion. Only an authenticated 204 response confirms delivery. Missing replies and stale credentials leave peer state unconfirmed.
+
+Interactive administrators use GET `/api/v1/admin/system-connections/activity` to read recent operation and cleanup metadata. POST `/api/v1/admin/system-connections/operations/{operationId}/resume` uses the original protected request or verified response within the retained generation and retry window. The signed v1 exchange shape is unchanged. The optional `hop` error object carries the operation ID, stage, bounded reason and diagnostic reference. A peer can omit it. Proof and authorization never depend on these diagnostic fields.
 
 Authenticated human API: `/api/v1/admin/system-connections`: GET list; POST `/code`; POST `/pair` with `PairingConnectRequest(address, pairingCode, operationId)`; GET `/{pairId}/directory` combines local and authenticated remote choices; PUT `/{pairId}/mappings/{mappingId}` accepts `PairingMapping` only; POST `/{pairId}/mappings/{mappingId}/test`; DELETE corresponding mapping or `/{pairId}` for unused pair. List includes paired incomplete row and each saved mapping with peer/address/names/capabilities/status/test result.
 

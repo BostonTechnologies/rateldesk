@@ -25,6 +25,38 @@
         </div>
         @if (error is not null && !DialogOpen) { <MudAlert Severity="Severity.Error" Dense="true" Class="pairing-error" data-testid="system-connection-error" role="alert">@ErrorText</MudAlert> }
         @if (notice is not null) { <MudText Typo="Typo.body2" Color="Color.Success" Class="mb-2" data-testid="system-connection-success" role="status">@notice</MudText> }
+    @if (activityError)
+    {
+        <MudText Typo="Typo.body2" Color="Color.Warning" role="status">Pairing activity is unavailable. Refresh connections to check recovery and cleanup.</MudText>
+    }
+    @if (activity.Operations.Length > 0 || activity.Cleanups.Length > 0)
+    {
+        <details class="mb-2" open="@NeedsAttention" data-testid="pairing-activity" style="overflow-wrap:anywhere;max-height:16rem;overflow:auto">
+            <summary>Pairing activity</summary>
+            @foreach (var attempt in activity.Operations)
+            {
+                <div class="my-1" @key="attempt.OperationId" data-testid="pairing-operation">
+                    <MudText Typo="Typo.body2">@AttemptText(attempt.State) · @attempt.OperationId</MudText>
+                    @if (attempt.State is "awaiting-peer" or "finalization-pending" ||
+                        attempt.State == "complete" && !connections.Any(x => x.PairId == attempt.PairId && x.Mapping is not null))
+                    {
+                        <MudButton Size="Size.Small" Color="Color.Primary" Disabled="@(busy || loading)"
+                                   OnClick="() => ResumeAsync(attempt.OperationId)" data-testid="resume-pairing">
+                            @(attempt.State == "complete" ? "Continue setup" : "Resume pairing")
+                        </MudButton>
+                    }
+                </div>
+            }
+            @foreach (var cleanup in activity.Cleanups)
+            {
+                <MudText Typo="Typo.body2" Class="my-1" data-testid="pairing-cleanup" @key="cleanup.Reference">
+                    @(cleanup.MappingId is null ? "Pair" : "Mapping") revoked locally · @CleanupText(cleanup.State)
+                    @if (cleanup.Reason is not null) { <span>(@cleanup.Reason)</span> }
+                    · @cleanup.Attempts attempt(s) · @cleanup.Reference
+                </MudText>
+            }
+        </details>
+    }
         @if (loading) { <MudProgressLinear Indeterminate="true" aria-label="Loading connections" /> }
         @if (!loading && connections.Count == 0) { <MudText Typo="Typo.body2" Class="mud-text-secondary">No system connections yet. Generate a code here or enter a code from NetRatel.</MudText> }
         <div class="pairing-grid">
@@ -250,6 +282,58 @@
         connection.Peer.Product == "netratel" && connection.Mapping is { CreateIncidents: true };
     private static bool ValidCode(string value) => value.Trim().Replace("-", "", StringComparison.Ordinal) is { Length: 8 } code && code.All(char.IsAsciiLetterOrDigit);
 
+    private PairingActivity activity = new([], []);
+    private bool activityError;
+    private bool NeedsAttention => activity.Operations.Any(x => x.State is "awaiting-peer" or "finalization-pending") ||
+        activity.Cleanups.Any(x => x.State == "pending");
+    private static string AttemptText(string state) => state switch
+    {
+        "awaiting-peer" => "Awaiting peer confirmation",
+        "finalization-pending" => "Peer committed. Finish local setup",
+        "complete" => "Pairing complete",
+        "expired" => "Attempt expired. Check connections before using a fresh code",
+        "rejected" => "Code rejected. Use a fresh code",
+        _ => "Attempt superseded. Check connections before using a fresh code"
+    };
+    private static string CleanupText(string state) => state switch
+    {
+        "pending" => "Peer cleanup pending",
+        "reconciled" => "Peer cleanup confirmed",
+        "superseded" => "New pairing in place. Old cleanup superseded",
+        "exhausted" => "Retries exhausted. Check the peer",
+        _ => "Peer cleanup unconfirmed. Check the peer"
+    };
+    private async Task ActivityAsync()
+    {
+        var snapshot = generation;
+        try
+        {
+            var latest = await Api.ActivityAsync(lifetime.Token);
+            if (!disposed && snapshot == generation) { activity = latest; activityError = false; }
+        }
+        catch (Exception ex) when (Expected(ex))
+        {
+            if (!disposed && snapshot == generation) { activity = new([], []); activityError = true; }
+        }
+    }
+    private async Task ResumeAsync(Guid id)
+    {
+        if (busy || disposed) return;
+        busy = true;
+        ClearMessages();
+        try
+        {
+            var paired = await Api.ResumeAsync(id, lifetime.Token);
+            if (disposed || Deleted(paired)) return;
+            Upsert(paired);
+            await BeginFinalizeAsync(paired, false);
+        }
+        catch (Exception ex) when (Expected(ex)) { if (!disposed) Failure(ex); }
+        finally
+        {
+            if (!disposed) { busy = false; await ActivityAsync(); }
+        }
+    }
     protected override Task OnInitializedAsync() => LoadAsync();
     protected override void OnParametersSet()
     {
@@ -277,6 +361,8 @@
             connections = loaded.Where(c => !Deleted(c)).Select(c =>
                 acknowledgedTests.TryGetValue(Key(c), out var tested) && tested.Mapping == c.Mapping
                     ? c with { LastTest = tested.Result } : c).ToList();
+            await ActivityAsync();
+            if (!Current(current)) return;
             loading = false;
             TryOpenLinkedQueue();
             StateHasChanged();
@@ -298,7 +384,7 @@
     private void CloseForm()
     {
         if (busy) return;
-        createOpen = false; pairingCode = ""; CloseSelection();
+        createOpen = false; pairingCode = ""; pairFingerprint = ""; CloseSelection();
     }
     private void CloseSelection()
     {
@@ -370,12 +456,14 @@
         try
         {
             var paired = await Api.PairAsync(new(normalized, code, pairOperationId), lifetime.Token);
-            if (!Current(current) || Deleted(paired)) return;
+            if (!Current(current)) return;
+            deleted.Remove("pair:" + paired.PairId);
+            if (Deleted(paired)) return;
             pairingCode = ""; pairFingerprint = ""; createOpen = false; Upsert(paired);
             await BeginFinalizeAsync(paired, false); notice = "Systems paired. Choose the mapping and capabilities, then Save.";
         }
         catch (Exception exception) when (Expected(exception)) { if (Current(current)) Failure(exception); }
-        finally { if (Current(current)) busy = false; }
+        finally { if (Current(current)) { busy = false; await ActivityAsync(); } }
     }
     private Task ViewAsync(PairingConnectionDto connection) => SelectAsync(connection, false);
     private Task AddMappingAsync(PairingConnectionDto connection) => SelectAsync(connection, true);
@@ -490,6 +578,7 @@
             acknowledgedTests.Remove(key);
             if (selected?.Id == connection.Id || selected?.PairId == connection.PairId && connection.Mapping is null) CloseSelection();
             notice = "Connection deleted. Local access is revoked.";
+            await ActivityAsync();
         }
         catch (Exception exception) when (Expected(exception)) { if (!disposed) rowErrors[key] = FailureText(exception); }
         finally { if (!disposed) deleting.Remove(key); }

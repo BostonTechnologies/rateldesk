@@ -24,6 +24,18 @@ public sealed class PairingRedemption
     public string? ProtectedResponse { get; set; }
     public DateTimeOffset RetryUntilUtc { get; set; }
 }
+public sealed class PairingConnectAttempt
+{
+    public string? OwnerId { get; set; }
+    public string? ProtectedResponse { get; set; }
+    public bool Rejected { get; set; }
+    public string OperationId { get; set; } = "";
+    public string PairId { get; set; } = "";
+    public string RequestHash { get; set; } = "";
+    public long PairGeneration { get; set; }
+    public DateTimeOffset ExpiresAtUtc { get; set; }
+    public bool Completed { get; set; }
+}
 public sealed class SystemPair
 {
     public string Id { get; set; } = "";
@@ -63,6 +75,13 @@ public sealed class SystemConnection
 }
 public sealed class PairingCleanup
 {
+    public string? PairId { get; set; }
+    public Guid? MappingId { get; set; }
+    public DateTimeOffset? NextAttemptAtUtc { get; set; }
+    public string? OwnerId { get; set; }
+    public long? PairGeneration { get; set; }
+    public string? Outcome { get; set; }
+    public string? Reason { get; set; }
     public Guid Id { get; set; } = Guid.NewGuid();
     public string ProtectedRequest { get; set; } = "";
     public DateTimeOffset ExpiresAtUtc { get; set; }
@@ -74,8 +93,9 @@ public static class PairingPersistence
     {
         model.Entity<InstallationPairingCode>(e => { e.ToTable("InstallationPairingCodes"); e.HasKey(x => x.Id); e.Property(x => x.Id).ValueGeneratedNever(); e.Property(x => x.Revision).IsConcurrencyToken(); });
         model.Entity<PairingRedemption>(e => { e.ToTable("PairingRedemptions"); e.HasKey(x => x.Id); e.Property(x => x.Id).HasMaxLength(64); e.HasIndex(x => x.RetryUntilUtc); e.HasIndex(x => x.PairId); });
+        model.Entity<PairingConnectAttempt>(e => { e.ToTable("PairingConnectAttempts"); e.HasIndex(x => new { x.OwnerId, x.ExpiresAtUtc }); e.HasIndex(x => x.PairId); e.HasKey(x => x.OperationId); e.Property(x => x.OperationId).HasMaxLength(36); });
         model.Entity<SystemPair>(e => { e.ToTable("SystemPairs"); e.HasKey(x => x.Id); e.Property(x => x.Id).HasMaxLength(64); e.HasIndex(x => x.PeerInstallationId).IsUnique(); e.Property(x => x.Revision).IsConcurrencyToken(); });
         model.Entity<SystemConnection>(e => { e.ToTable("SystemConnections"); e.HasKey(x => x.Id); e.HasIndex(x => x.PairId); e.Property(x => x.Revision).IsConcurrencyToken(); });
-        model.Entity<PairingCleanup>(e => { e.ToTable("PairingCleanups"); e.HasKey(x => x.Id); e.HasIndex(x => x.ExpiresAtUtc); });
+        model.Entity<PairingCleanup>(e => { e.ToTable("PairingCleanups"); e.Property(x => x.Attempts).IsConcurrencyToken(); e.Property(x => x.Outcome).IsConcurrencyToken(); e.HasKey(x => x.Id); e.HasIndex(x => x.ExpiresAtUtc); });
     }
 }

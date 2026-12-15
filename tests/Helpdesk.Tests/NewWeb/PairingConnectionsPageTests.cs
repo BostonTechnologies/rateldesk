@@ -635,6 +635,7 @@ public sealed class PairingConnectionsPageTests
             if (path == "/api/v1/admin/tenants/search") return Json(new { items = new[] { new { id = "organization-7", name = "Support team", isEnabled = true } }, totalEligible = 1, hasMore = false });
             if (path == "/api/v1/organizations") return Json(new[] { new { id = "organization-7", name = "Support team" } });
             if (path == "/api/v1/integration-credentials/") return Json(Array.Empty<object>());
+            if (path == "/api/v1/admin/system-connections/activity") return Json(new PairingActivity([], []));
             if (path == "/api/v1/admin/system-connections/")
             {
                 ListCount++;

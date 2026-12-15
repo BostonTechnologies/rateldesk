@@ -18,7 +18,7 @@ namespace Helpdesk.Infrastructure.Persistence.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -747,13 +747,36 @@ namespace Helpdesk.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<int>("Attempts")
+                        .IsConcurrencyToken()
                         .HasColumnType("integer");
 
                     b.Property<DateTimeOffset>("ExpiresAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid?>("MappingId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("NextAttemptAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Outcome")
+                        .IsConcurrencyToken()
+                        .HasColumnType("text");
+
+                    b.Property<string>("OwnerId")
+                        .HasColumnType("text");
+
+                    b.Property<long?>("PairGeneration")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("PairId")
+                        .HasColumnType("text");
+
                     b.Property<string>("ProtectedRequest")
                         .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Reason")
                         .HasColumnType("text");
 
                     b.HasKey("Id");
@@ -761,6 +784,47 @@ namespace Helpdesk.Infrastructure.Persistence.Migrations
                     b.HasIndex("ExpiresAtUtc");
 
                     b.ToTable("PairingCleanups", (string)null);
+                });
+
+            modelBuilder.Entity("Helpdesk.Infrastructure.Pairing.PairingConnectAttempt", b =>
+                {
+                    b.Property<string>("OperationId")
+                        .HasMaxLength(36)
+                        .HasColumnType("character varying(36)");
+
+                    b.Property<bool>("Completed")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset>("ExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("OwnerId")
+                        .HasColumnType("text");
+
+                    b.Property<long>("PairGeneration")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("PairId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("ProtectedResponse")
+                        .HasColumnType("text");
+
+                    b.Property<bool>("Rejected")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("RequestHash")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("OperationId");
+
+                    b.HasIndex("PairId");
+
+                    b.HasIndex("OwnerId", "ExpiresAtUtc");
+
+                    b.ToTable("PairingConnectAttempts", (string)null);
                 });
 
             modelBuilder.Entity("Helpdesk.Infrastructure.Pairing.PairingRedemption", b =>
