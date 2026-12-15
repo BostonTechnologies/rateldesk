@@ -159,7 +159,7 @@ test('status, release and UTC date controls represent the complete server query'
   await expect(page).toHaveURL(/release=0/);
   await page.getByText('Date filters (4 active)', { exact: true }).click();
   for (const label of ['Created from (UTC)', 'Created through (UTC)', 'Updated from (UTC)', 'Updated through (UTC)'])
-    await expect(page.getByRole('textbox', { name: label, exact: true })).not.toHaveValue('');
+    await expect(page.getByRole('combobox', { name: label, exact: true })).not.toHaveValue('');
   await page.getByRole('combobox', { name: 'Status', exact: true }).click();
   await page.getByRole('option', { name: 'Resolved', exact: true }).click();
   await expect(page.getByText('No requests match these filters. Try clearing a filter.')).toBeVisible();

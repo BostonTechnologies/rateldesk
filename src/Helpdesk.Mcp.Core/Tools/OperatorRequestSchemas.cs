@@ -27,6 +27,7 @@ internal static class OperatorRequestSchemas
                 : operation.Tool == "helpdesk_connections" && name == "mappingId" || name is "webhookId" or "namespaceId"
                     ? TypeSchema(typeof(Guid))
                 : new JsonObject { ["type"] = "string", ["minLength"] = 1, ["maxLength"] = 128 };
+            if (name == "requestId") schema["properties"]![name]!["description"] = HelpdeskTools.RequestIdentifierDescription;
             Require(schema, name);
         }
         if (operation.BodyType is not null)

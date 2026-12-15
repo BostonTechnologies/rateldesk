@@ -19,11 +19,13 @@ for (const mode of [
     const blocked = await page.request.get('/session/support-routing/groups', { headers: ajax });
     expect(blocked.status()).toBe(403);
     await expect(page.locator('html')).toHaveAttribute('data-helpdesk-theme', mode.theme.toLowerCase());
+    const fixtureId = `${mode.width}-${info.retry}`;
+    const organizationName = `Queue notification fixture ${fixtureId}`;
     const org = await post(page, '/api/v1/organizations/', {
-      name: `Queue notification fixture ${mode.width}`, dnsName: `queue${mode.width}.example.test`, isEnabled: true,
+      name: organizationName, dnsName: `queue-${fixtureId}.example.test`, isEnabled: true,
     });
     const other = await post(page, '/api/v1/organizations/', {
-      name: `Other queue fixture ${mode.width}`, dnsName: `otherqueue${mode.width}.example.test`, isEnabled: true,
+      name: `Other queue fixture ${fixtureId}`, dnsName: `otherqueue-${fixtureId}.example.test`, isEnabled: true,
     });
     const route = (id: string) => `/admin/support-routing?organizationId=${encodeURIComponent(id)}`;
     const rules = async () => {
@@ -34,7 +36,7 @@ for (const mode of [
     const groupName = `Gardening ${mode.width}`;
 
     await open(page, route(org.id));
-    await expect(page.getByText(`Queue notification fixture ${mode.width}`, { exact: true }).last()).toBeVisible();
+    await expect(page.getByText(organizationName, { exact: true }).last()).toBeVisible();
     await selectTab(page.getByRole('tab', { name: 'Support groups', exact: true }));
     await page.getByRole('button', { name: 'Add Group', exact: true }).click();
     let dialog = page.getByRole('dialog');
@@ -93,7 +95,7 @@ for (const mode of [
     await expect(ruleRow).toContainText('Enabled');
 
     const customer = await post(page, '/api/v1/customers/', {
-      organizationId: org.id, name: 'Synthetic requester', email: `requester${mode.width}@example.test`, isEnabled: true,
+      organizationId: org.id, name: 'Synthetic requester', email: `requester-${fixtureId}@example.test`, isEnabled: true,
     });
     const ticket = await post(page, '/api/v1/incidents/', {
       organizationId: org.id, customerId: customer.id, title: `Synthetic gardening ticket ${mode.width}`,
@@ -103,8 +105,11 @@ for (const mode of [
     await selectTab(page.getByRole('tab', { name: /^Timeline/ }));
     await page.getByRole('button', { name: 'Move to queue', exact: true }).click();
     dialog = page.getByRole('dialog');
-    await dialog.getByRole('combobox', { name: /^Destination queue\s*\*?$/ }).fill(groupName);
+    await expect(dialog.locator('.mud-focus-trap > .fixed[tabindex="-1"]')).toBeFocused();
+    const destination = dialog.getByRole('combobox', { name: /^Destination queue\s*\*?$/ });
+    await destination.fill(groupName);
     await page.getByRole('option', { name: groupName, exact: true }).click();
+    await expect(destination).toHaveValue(groupName);
     await dialog.getByRole('textbox', { name: 'Reason', exact: true }).fill('Synthetic gardening escalation');
     await dialog.getByRole('button', { name: 'Move ticket', exact: true }).click();
     await expect(page.getByText(new RegExp(`Main Queue to ${groupName}`))).toBeVisible({ timeout: 20_000 });
@@ -122,7 +127,10 @@ for (const mode of [
     await page.getByRole('option', { name: 'Ticket assigned to support group', exact: true }).click();
     await page.getByRole('combobox', { name: 'Destination support group', exact: true }).click();
     await page.getByRole('option', { name: groupName, exact: true }).click();
-    await expect(page.getByText('No group members are eligible for email on this ticket module.')).toBeVisible();
+    const emptyPreview = page.locator('.mud-alert-message').filter({
+      hasText: /^No group members are eligible for email on this ticket module\.$/,
+    });
+    await expect(emptyPreview).toBeVisible();
     const attempt = page.getByRole('row').filter({ hasText: ticket.trackingId! });
     await expect(attempt).toContainText('Processed');
     await expect(attempt).toContainText('No eligible recipients.');

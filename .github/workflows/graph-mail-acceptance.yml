@@ -42,7 +42,7 @@ jobs:
         if: matrix.architecture == 'amd64'
         run: python3 tools/size-campaign/generate-graph-mail.py --work-directory "$RUNNER_TEMP/graph-generation" --check
       - name: Enforce full-tree Slopwatch source policy
-        run: python3 tools/ci/run-slopwatch.py --report-dir "$RUNNER_TEMP/rd-graph-${{ matrix.architecture }}/slopwatch"
+        run: python3 tools/ci/run-slopwatch.py --report-dir "$RUNNER_TEMP/rd-graph-slopwatch-${{ matrix.architecture }}"
       - name: Compare complete images and exercise native mail and database paths
         run: >-
           python3 tools/size-campaign/graph-mail-acceptance.py

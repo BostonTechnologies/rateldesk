@@ -1,9 +1,14 @@
+using System.Collections.Concurrent;
+using System.Diagnostics.Metrics;
 using System.Globalization;
 using System.Text.Json;
 using Helpdesk.Application.AiAssistant.Chat;
 using Helpdesk.Infrastructure.AiAssistant.Chat;
 using Helpdesk.Shared.AiAssistant.Chat;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using OpenTelemetry.Metrics;
 
 namespace Helpdesk.Tests.Infrastructure.AiAssistant;
 
@@ -60,7 +65,29 @@ public sealed partial class ChatTransportLifecycleTests
     [Fact]
     public async Task Scheduled_report_during_new_foreground_turn_retains_parent_and_fire_key()
     {
-        var clock = new MutableTimeProvider(new DateTimeOffset(2026, 11, 18, 10, 30, 0, TimeSpan.Zero));
+        var hostBuilder = Host.CreateApplicationBuilder();
+        hostBuilder.ConfigureOpenTelemetry();
+        using var telemetry = hostBuilder.Build();
+        await telemetry.StartAsync();
+        var phases = new ConcurrentQueue<KeyValuePair<string, object?>[]>();
+        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var metrics = new MeterListener
+        {
+            InstrumentPublished = (instrument, listener) =>
+            {
+                if (instrument.Meter.Name == "RatelDesk.Chat" && instrument.Name == "rateldesk.chat.lifecycle.events")
+                    listener.EnableMeasurementEvents(instrument);
+            }
+        };
+        metrics.SetMeasurementEventCallback<long>((_, _, tags, _) =>
+        {
+            var dimensions = tags.ToArray();
+            phases.Enqueue(dimensions);
+            if (dimensions.Any(tag => tag.Key == "phase" && Equals(tag.Value, "ready"))) ready.TrySetResult();
+        });
+        metrics.Start();
+
+        var clock = new MutableTimeProvider(DateTimeOffset.UtcNow);
         var due = clock.GetUtcNow().AddMinutes(10);
         await using var run = await Run.CreateAsync(fixture, clock);
         await run.SendAsync();
@@ -76,6 +103,12 @@ public sealed partial class ChatTransportLifecycleTests
         Assert.Equal(ChatState.Processing, running.State);
         Assert.Equal(run.Request.ClientMessageId, Assert.Single(running.BackgroundReports!).Parent.OperatorMessageId);
         clock.Advance(TimeSpan.FromMinutes(10));
+        await run.Client.EmitAsync(new { type = "usage", sessionId = run.Client.SessionId });
+        await run.WaitForAsync(events => events.Any(item => item.Type == "usage"));
+        await run.Manager.SweepStaleProcessingAsync(default);
+        var quiet = await ReloadAsync(run);
+        Assert.Equal(ChatState.Processing, quiet.State);
+        Assert.Single(quiet.Events, item => item.Type == "observation_waiting");
         await ReplyAsync(run.Client, "Stability report");
         await ReportTerminalAsync(run.Client, 2, "status", due);
         await ReplyAsync(run.Client, "Duplicate report");
@@ -92,8 +125,17 @@ public sealed partial class ChatTransportLifecycleTests
         Assert.Equal(FireKey("status", due), association.SourceReminderId);
         var answer = Assert.Single(final.Events, item => item.Type == "assistant" && item.Text == "Here are the details");
         Assert.Equal(next.ClientMessageId, JsonSerializer.Deserialize<ChatOutputAssociation>(answer.MetadataJson!)!.OperatorMessageId);
+        var terminal = Assert.Single(final.Events, item => item.Type == "turn_completed" && item.CallId == FireKey("status", due));
+        Assert.Equal(run.Request.ClientMessageId, ChatContinuationSafety.Read(terminal.MetadataJson)!.OperatorMessageId);
         Assert.DoesNotContain(final.Events, item => item.Text == "Duplicate report");
         Assert.Equal(2, run.Client.Sent.Count);
+
+        await ready.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.All(phases.SelectMany(tags => tags), tag => Assert.Contains(tag.Key, new[] { "phase", "outcome" }));
+        foreach (var phase in new[] { "app_message_accepted", "scheduled_report_pending", "provider_observation", "terminal_persisted", "assistant_result_persisted", "scheduled_report_persisted", "ready" })
+            Assert.Contains(phases, tags => tags.Any(tag => tag.Key == "phase" && Equals(tag.Value, phase)));
+        Assert.Contains(phases, tags => tags.Any(tag => tag.Key == "outcome" && Equals(tag.Value, "connected_quiet")));
+        Assert.True(telemetry.Services.GetRequiredService<MeterProvider>().ForceFlush());
     }
 
     [Fact]

@@ -245,7 +245,11 @@ public sealed partial class HelpdeskTools(
     {
         if (operation == "requests") return await Execute(() => client.GetAsync(Query("/api/v1/self-service/requests", Object(request)), true, cancellationToken), "Self-service requests completed.").ConfigureAwait(false);
         if (operation == "request_users") return await Execute(() => client.GetAsync(Query("/api/v1/self-service/request-users", Object(request)), true, cancellationToken), "Self-service request users completed.").ConfigureAwait(false);
-        var id = String(request, "requestId"); return operation != "get_request" ? Invalid("helpdesk_self_service", operation, ["requests", "get_request", "request_users"]) : string.IsNullOrWhiteSpace(id) ? Validation("request.requestId is required.") : await Execute(() => client.GetAsync($"/api/v1/self-service/requests/{Uri.EscapeDataString(id)}", true, cancellationToken), "Self-service request completed.").ConfigureAwait(false);
+        if (operation != "get_request") return Invalid("helpdesk_self_service", operation, ["requests", "get_request", "request_users"]);
+        var id = String(request, "requestId");
+        if (string.IsNullOrWhiteSpace(id)) return Validation("request.requestId is required.");
+        if (RequestIdentifierDiagnostic(id) is { } diagnostic) return diagnostic;
+        return await Execute(() => client.GetAsync($"/api/v1/self-service/requests/{Uri.EscapeDataString(id)}", true, cancellationToken), "Self-service request completed.").ConfigureAwait(false);
     }
 
     [McpServerTool(UseStructuredContent = true), Description("Inspect authorized notifications, unread pages, summaries, error counters and persisted timelines; mark owned notifications as read with confirmation. get requires request.notificationId. A timeline lookup requires a nonblank reference, correlationId or both.")]
@@ -326,6 +330,7 @@ public sealed partial class HelpdeskTools(
     {
         if (HelpdeskToolDefinitions.ValidateSupportedFields("helpdesk_raw", operation, request) is { } fieldError) return Validation(fieldError);
         var id = operation switch { "get_incident" => String(request, "incidentId"), "get_request" => String(request, "requestId"), "get_change" => String(request, "changeId"), _ => null };
+        if (operation == "get_request" && RequestIdentifierDiagnostic(id) is { } diagnostic) return diagnostic;
         var path = operation switch
         {
             "system_version" => "/api/v1/system/version",
@@ -389,6 +394,7 @@ public sealed partial class HelpdeskTools(
     {
         if (OperatorOperationCatalog.Find(tool, operation) is not null)
             return await OperatorOperation(tool, operation, request, confirm, ct).ConfigureAwait(false);
+        if (tool == "helpdesk_requests" && RequestTicketIdentifierDiagnostic(operation, request) is { } diagnostic) return diagnostic;
         if (operation == "bulk_close" && tool == "helpdesk_requests")
             return await CloseSelectedWork(basePath, request, confirm, ct).ConfigureAwait(false);
         if (operation == "bulk_cancel" && tool == "helpdesk_changes")
@@ -713,6 +719,8 @@ public sealed partial class HelpdeskTools(
     private async Task<HelpdeskToolResponse> TaskOperation(string operation, JsonElement? request, bool confirm, CancellationToken ct)
     {
         const string basePath = "/api/v1/request-tasks";
+        if (operation is "list" or "create" &&
+            RequestIdentifierDiagnostic(String(request, "requestId")) is { } diagnostic) return diagnostic;
         if (operation == "bulk_close") return await CloseSelectedWork(basePath, request, confirm, ct).ConfigureAwait(false);
         if (operation == "list") return await ListTickets("helpdesk_request_tasks", basePath, request, ct).ConfigureAwait(false);
         if (operation == "get") return await CollectionRead("helpdesk_request_tasks", basePath, "taskId", operation, request, ct).ConfigureAwait(false);

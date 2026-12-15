@@ -1,11 +1,13 @@
 using System.Text.Json;
 using System.Threading.Channels;
+using Helpdesk.AgentClient;
 using Helpdesk.Application.Events;
 using Helpdesk.Application.AiAssistant.Chat;
 using Helpdesk.Infrastructure.AiAssistant.Chat;
 using Helpdesk.Infrastructure.Configuration;
 using Helpdesk.Infrastructure.Orchestration;
 using Helpdesk.Infrastructure.Persistence.Connectivity;
+using Helpdesk.Mcp.Tools;
 using Helpdesk.Shared.AiAssistant.Chat;
 using Helpdesk.Shared.DTOs.Orchestration;
 using Microsoft.AspNetCore.DataProtection;
@@ -571,6 +573,33 @@ public sealed partial class ChatTransportLifecycleTests(ChatPostgresFixture fixt
         var events = await db.Set<AiAssistantChatEvent>().Where(x => x.ConversationId == run.Conversation).ToListAsync();
         Assert.Single(events, x => x.Type == "recovery_admission_confirmed");
         Assert.DoesNotContain(events, x => x.Type is "assistant" or "turn_completed");
+    }
+
+    [Fact]
+    public async Task Native_request_UUID_diagnostic_stays_a_failed_tool_result_in_the_saved_transcript()
+    {
+        var tools = new HelpdeskTools(Substitute.For<IHelpdeskAgentClient>(),
+            new AgentClientConfigurationStore(Path.Combine(Path.GetTempPath(), $"chat-tool-{Guid.NewGuid():N}.json")));
+        var diagnostic = await tools.helpdesk_requests("get", JsonSerializer.SerializeToElement(new { requestId = "REQ-ABC-DEF-123" }));
+        Assert.False(diagnostic.Success);
+        Assert.Equal("request_uuid_required", diagnostic.Failure?.Code);
+
+        await using var run = await Run.CreateAsync(fixture);
+        await run.SendAsync();
+        await run.Client.EmitAsync(new
+        {
+            type = "tool_result", sessionId = run.Client.SessionId, callId = "request-lookup",
+            toolName = "helpdesk_requests", result = JsonSerializer.Serialize(diagnostic, JsonSerializerOptions.Web),
+            toolFailureCode = diagnostic.Failure?.Code
+        });
+        var events = await run.WaitForAsync(items => items.Any(item => item.Type == "tool_result"));
+        var activity = Assert.Single(events, item => item.Type == "tool_result");
+        var details = JsonSerializer.Deserialize<ChatActivityMetadata>(activity.MetadataJson!)!.Details!;
+        Assert.Equal("request_uuid_required", details.FailureCode);
+        using var result = JsonDocument.Parse(details.Result!);
+        Assert.False(result.RootElement.GetProperty("success").GetBoolean());
+        Assert.Equal("validation_failed", result.RootElement.GetProperty("status").GetString());
+        Assert.DoesNotContain(events, item => item.Type is "assistant" or "turn_completed");
     }
 
     [Fact]

@@ -47,10 +47,14 @@ for (const route of routes) for (const width of [1440, 390]) {
     await page.keyboard.press('Escape');
     const rows = page.locator('.tool-summary');
     await expect(rows).toHaveCount(14);
-    const positions = await rows.evaluateAll(elements => elements.map(el => ({ left: el.getBoundingClientRect().left, text: el.children[1].getBoundingClientRect().left, justify: getComputedStyle(el).justifyContent })));
+    const positions = await rows.evaluateAll(elements => elements.map(el => ({
+      left: el.getBoundingClientRect().left,
+      text: el.children[1].getBoundingClientRect().left,
+      textAlign: getComputedStyle(el).textAlign
+    })));
     expect(Math.max(...positions.map(x => x.left)) - Math.min(...positions.map(x => x.left))).toBeLessThan(1);
     expect(Math.max(...positions.map(x => x.text)) - Math.min(...positions.map(x => x.text))).toBeLessThan(1);
-    expect(positions.every(x => x.justify === 'flex-start')).toBe(true);
+    expect(positions.every(x => ['left', 'start'].includes(x.textAlign))).toBe(true);
     await rows.first().click();
     await page.getByRole('textbox', { name: 'Message Netclaw' }).fill('Keep this unsent draft');
     const before = await (await request.get(`${fixture}/fixture/chat-counts`)).json();
@@ -95,7 +99,9 @@ for (const [width, height] of [[1912, 914], [1366, 640]] as const) {
       const box = (selector: string) => { const b = document.querySelector(selector)!.getBoundingClientRect(); return { top: b.top, bottom: b.bottom, height: b.height }; };
       return { workspace: box('.ai-workspace'), metrics: box('.ai-metrics'), composer: box('[data-testid="ai-assistant-composer"]'), scroll: document.documentElement.scrollHeight, viewport: innerHeight };
     });
-    expect(geometry.workspace.top).toBeLessThan(190);
+    expect(geometry.workspace.top).toBeGreaterThanOrEqual(geometry.metrics.bottom);
+    expect(geometry.workspace.top - geometry.metrics.bottom).toBeLessThanOrEqual(12);
+    expect(geometry.workspace.height).toBeGreaterThan(geometry.viewport / 2);
     expect(geometry.metrics.height).toBeLessThan(45);
     expect(geometry.composer.bottom).toBeLessThanOrEqual(height);
     expect(geometry.scroll).toBeLessThanOrEqual(geometry.viewport + 2);

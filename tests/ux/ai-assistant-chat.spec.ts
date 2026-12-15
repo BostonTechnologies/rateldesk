@@ -55,7 +55,9 @@ for (const theme of ['Light', 'Dark'] as const) {
       await expect(page.getByText('c0c48409', { exact: false })).toHaveCount(0);
       await heading.click();
       await expect(heading).toHaveAttribute('aria-expanded', 'true');
-      await expect(page.getByText('terminal_execute_13', { exact: false })).toBeVisible();
+      const operation = page.getByRole('button', { name: /terminal_execute_13: started/ });
+      await expect(operation).toBeVisible();
+      await expect(operation).toContainText('terminal_execute_13: result received');
       await assertNoHorizontalOverflow(page);
       await captureTables(page); await page.screenshot({ path: testInfo.outputPath('expanded.png'), fullPage: true });
       await heading.click();

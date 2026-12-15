@@ -65,7 +65,7 @@ public static class RequestEndpoints
             if (entity == null) return Results.Problem("Request not found", statusCode: 404);
             var access = await accessService.ResolveAsync(user, token);
             if (!TicketAccessPolicy.CanRead(access, entity))
-                return access.HasRestrictedWorkforceAccess ? Results.Problem("Request not found", statusCode: 404) : Results.Forbid();
+                return Results.Problem("Request not found", statusCode: 404);
 
             var customer = !string.IsNullOrWhiteSpace(entity.CustomerId)
                 ? await db.Customers

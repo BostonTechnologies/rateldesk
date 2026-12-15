@@ -221,7 +221,7 @@ jobs:
             ${{ runner.os }}-nuget-
 
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
@@ -247,7 +247,7 @@ jobs:
       - name: Run AI Assistant Playwright validation
         env:
           HELPDESK_AI_ASSISTANT_CONFIGURATION: Release
-        run: npm run test:ux:ai-assistant
+        run: xvfb-run -a npm run test:ux:ai-assistant
 
       - name: Run sign-in and branding Playwright validation
         run: npx playwright test --config playwright.login.config.ts --output=artifacts/e2e/login-test-results
@@ -295,7 +295,7 @@ jobs:
           global-json-file: global.json
 
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
@@ -320,7 +320,7 @@ jobs:
         env:
           PLAYWRIGHT_HTML_OUTPUT_DIR: artifacts/e2e/workspace-${{ matrix.suite }}/report
         run: >-
-          npx playwright test --config playwright.${{ matrix.suite }}.config.ts
+          xvfb-run -a npx playwright test --config playwright.${{ matrix.suite }}.config.ts
           --output=artifacts/e2e/workspace-${{ matrix.suite }}/test-results
 
       - name: Verify coordinated automation presentation in all display modes
@@ -407,7 +407,7 @@ jobs:
             ${{ runner.os }}-nuget-
 
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
@@ -687,7 +687,7 @@ jobs:
           global-json-file: global.json
 
       - name: Set up Node.js for actual host browser consent
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm

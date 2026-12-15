@@ -104,6 +104,52 @@ OTLP endpoint, the default is console disabled, retaining OTLP export. The exist
 explicitly enables or disables the Serilog console sink. Diagnostic verbosity
 applies to both routes; metrics and traces are independent.
 
+### NetClaw chat lifecycle export
+
+Set the OTLP endpoint in the API container environment. For a Compose deployment,
+add an override that points to a collector reachable from the API container.
+
+```yaml
+services:
+  api:
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: https://otel.example.test:4317
+      OTEL_EXPORTER_OTLP_PROTOCOL: grpc
+      OTEL_SERVICE_NAME: rateldesk-api
+      "RatelDesk__Logging__Overrides__Helpdesk.Infrastructure.AiAssistant.Chat.AiAssistantChatSessionManager": Information
+```
+
+The Information override enables the correlated lifecycle logs. The metric
+export needs only the OTLP configuration. Query the API's `RatelDesk.Chat` meter
+for `rateldesk.chat.lifecycle.events` and `rateldesk.chat.lifecycle.elapsed`.
+Metrics have `phase` and `outcome` dimensions. Conversation, operator message,
+native session and reminder fire identifiers appear in the structured logs.
+The elapsed histogram measures time since the matching active message was
+accepted. A background report owned by an older request has a correlated log and
+counter event even when its elapsed time is unavailable.
+
+In a Prometheus data source using the default OpenTelemetry name translation,
+scope these queries to the RatelDesk API scrape job when multiple deployments
+share the collector:
+
+```promql
+sum by (phase) (increase(rateldesk_chat_lifecycle_events_total{phase=~"app_message_accepted|scheduled_report_pending|delegated_work_pending|assistant_result_persisted|scheduled_report_persisted|terminal_persisted|late_terminal_persisted|ready"}[15m]))
+sum by (outcome) (increase(rateldesk_chat_lifecycle_events_total{phase="provider_observation"}[15m]))
+absent_over_time(rateldesk_chat_lifecycle_events_total{phase="app_message_accepted"}[15m])
+sum(increase(netclaw_session_turns_completed_total[15m]))
+```
+
+The last query uses the native daemon's `Netclaw.Sessions` meter. Keep it in
+its own panel. The API
+`terminal_persisted` phases confirm a saved terminal. `assistant_result_persisted`
+counts successful turns with an exact saved assistant result and
+`scheduled_report_persisted` identifies the scheduled subset. `ready` confirms
+the durable idle transition. A `provider_observation` with outcome
+`connected_quiet` indicates the original request is still being observed.
+Use the correlated logs and the conversation's saved assistant and terminal
+entries to verify a particular report. An absent app metric calls for checking
+the API export and collector connection.
+
 Normal stdio MCP stdout remains JSON-RPC-only. Admitted diagnostics (including
 verbose startup/initialize logs) use stderr. Invalid logging configuration exits
 stdio with code **78**, empty stdout and a safe stderr explanation. Explicit

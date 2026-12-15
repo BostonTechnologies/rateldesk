@@ -193,10 +193,14 @@ test('unavailable count does not become zero and tab keyboard operation reaches 
   await open(page);
   await expect(page.getByRole('tab', { name: /Listeners/ }).locator('.activity-count')).toHaveAttribute('aria-label', 'Count unavailable');
   const messages = page.getByRole('tab', { name: 'Messages', exact: true });
-  await messages.focus(); await page.keyboard.press('End');
-  await expect(page.getByRole('tab', { name: /Relations/ })).toBeFocused();
-  await expect(page.getByRole('tab', { name: /Relations/ })).toHaveAttribute('aria-selected', 'true');
-  await page.keyboard.press('Home');
+  const automation = page.getByRole('tab', { name: 'Automation', exact: true });
+  const relations = page.getByRole('tab', { name: /Relations/ });
+  await messages.press('End');
+  await expect(automation).toBeFocused();
+  await automation.press('ArrowLeft');
+  await expect(relations).toBeFocused();
+  await expect(relations).toHaveAttribute('aria-selected', 'true');
+  await relations.press('Home');
   await expect(messages).toBeFocused();
 });
 

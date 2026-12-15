@@ -1,17 +1,19 @@
 # 1) Runtime
-FROM mcr.microsoft.com/dotnet/aspnet:10.0.15-noble AS base
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.16-noble AS base
 WORKDIR /app
 ENV ASPNETCORE_URLS=http://+:8222
 # Keep GSS authentication and IANA time zones on the supported glibc runtime.
 # The Alpine legacy hostname resolver can corrupt allocations during concurrent GSS negotiation.
 RUN apt-get update \
+ && apt-get install -y --no-install-recommends --only-upgrade \
+      bsdutils libc-bin libc6 libblkid1 libmount1 libsmartcols1 libuuid1 libzstd1 mount tar util-linux \
  && apt-get install -y --no-install-recommends libgssapi-krb5-2 libicu74 tzdata wget \
  && rm -rf /var/lib/apt/lists/*
 ENV DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=0
 EXPOSE 8222 8222
 
 # 2) Build
-FROM mcr.microsoft.com/dotnet/sdk:10.0.404-noble AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0.405-noble AS build
 WORKDIR /src
 ARG TARGETARCH
 ARG BUILD_CONFIGURATION=Release

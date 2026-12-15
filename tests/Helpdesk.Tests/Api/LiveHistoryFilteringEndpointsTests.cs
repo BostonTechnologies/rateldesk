@@ -1496,7 +1496,7 @@ public sealed partial class LiveHistoryFilteringEndpointsTests
         Assert.Equal(System.Net.HttpStatusCode.OK, ownTasks.StatusCode);
         Assert.Equal(System.Net.HttpStatusCode.Forbidden, foreignTasks.StatusCode);
         Assert.Equal(System.Net.HttpStatusCode.OK, ownRequest.StatusCode);
-        Assert.Equal(System.Net.HttpStatusCode.Forbidden, foreignRequest.StatusCode);
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, foreignRequest.StatusCode);
     }
 
     [Fact]

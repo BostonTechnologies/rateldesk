@@ -90,9 +90,7 @@ def published_graph_case(image, expected_digest, build_metadata, architecture, o
     fixture_sdk = api.capture(["dotnet", "--version"])
     version = build_metadata["sdk"]["version"]
     sdk_image = "mcr.microsoft.com/dotnet/sdk@" + build_metadata["imageMaterials"]["sdk"]["digest"]
-    # The host SDK403's VSTest requires CLR10.0.14, while the selected API image
-    # deliberately ships CLR10.0.13. Use its exact publishing SDK's test runner;
-    # do not mount another CLR or relax the product image/runtime contract.
+    # Run VSTest from the exact publishing SDK to match the CLR in the API image.
     successful(execute(["docker", "pull", "--platform", "linux/" + architecture, sdk_image],
                        output / "published-graph-sdk-pull.log", timeout=600))
     tests = ROOT / "tests/Helpdesk.Tests/bin/Release/net10.0"

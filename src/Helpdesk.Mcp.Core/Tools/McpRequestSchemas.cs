@@ -229,6 +229,21 @@ internal static class McpRequestSchemas
             }
         }
         if (tool == "helpdesk_admin_mutations") AddAdmin(schema, op);
+        if (fields["requestId"] is JsonObject requestId)
+            requestId["description"] = HelpdeskTools.RequestIdentifierDescription;
+        if (tool == "helpdesk_requests")
+        {
+            var selectedId = op switch
+            {
+                "assign" or "assign_self" or "bulk_state" => fields["ids"]?["items"],
+                "bulk_close" => fields["selection"]?["items"]?["properties"]?["id"],
+                "move_queue" => fields["tickets"]?["items"]?["properties"]?["id"],
+                "queue_options" => fields["id"],
+                _ => null
+            };
+            if (selectedId is JsonObject identifier)
+                identifier["description"] = HelpdeskTools.RequestIdentifierDescription;
+        }
         foreach (var name in required.Select(node => node!.GetValue<string>()))
             if (fields[name] is JsonObject field)
             {

@@ -38,6 +38,11 @@ test('integration fixture serves the current investigation directory contract', 
     const response = await fetch(origin + directory, { headers: { authorization: `Bearer ${token}` } });
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), names);
+   const capabilities = await fetch(`${origin}/api/v1/ai/chat/organizations/org-a/capabilities`, {
+    headers: { authorization: `Bearer ${token}` }
+   });
+   assert.equal(capabilities.status, 200);
+   assert.deepEqual(await capabilities.json(), { enabled: true, reason: null, canWrite: identity === 'admin' });
    });
   }
  } finally {

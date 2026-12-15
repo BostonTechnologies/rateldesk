@@ -1,13 +1,14 @@
-FROM mcr.microsoft.com/dotnet/aspnet:10.0.15-alpine3.24 AS base
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.16-alpine3.24 AS base
 WORKDIR /app
 ENV ASPNETCORE_URLS=http://+:8223
 ENV DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=0
-RUN apk add --no-cache icu-libs
+RUN apk upgrade --no-cache busybox busybox-binsh ssl_client \
+ && apk add --no-cache icu-libs
 RUN addgroup -S -g 10001 helpdesk && adduser -S -D -H -u 10001 -G helpdesk helpdesk
 EXPOSE 8223
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 CMD wget -q -O /dev/null http://127.0.0.1:8223/health/live || exit 1
 
-FROM mcr.microsoft.com/dotnet/sdk:10.0.404-alpine3.24 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0.405-alpine3.24 AS build
 WORKDIR /src
 ARG BUILD_CONFIGURATION=Release
 ARG VERSION=0.0.0-local

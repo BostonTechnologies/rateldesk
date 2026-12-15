@@ -16,7 +16,7 @@ test('provider selection, failed draft test, discard, save and explicit tenant r
   await expect(page.getByRole('option', { name: /Fixture Organization/ })).toBeVisible();
   await organization.fill('NoSuchSyntheticOrganization');
   await expect(organization).toHaveValue('NoSuchSyntheticOrganization');
-  await expect(page.getByText('No available organizations match this search.')).toBeVisible();
+  await expect(page.getByText('No matching organizations.', { exact: true })).toBeVisible();
   await organization.fill('Fixture');
   await expect(page.getByRole('option', { name: /Fixture Organization/ })).toBeVisible();
   await page.getByRole('option', { name: /Fixture Organization/ }).click();

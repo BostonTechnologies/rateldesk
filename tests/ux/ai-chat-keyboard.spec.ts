@@ -28,6 +28,36 @@ for (const route of routes) for (const fullscreen of [false, true]) {
   });
 }
 
+test('composer becomes editable once the keyboard module is attached', async ({ page, request }) => {
+  await request.get(`${fixture}/fixture/reset?mode=completed`);
+  const modulePath = /\/Components\/Shared\/AiAssistantComposer(?:\.[a-z0-9]+)?\.razor\.js(?:\?.*)?$/;
+  let releaseModule!: () => void;
+  const moduleUnblocked = new Promise<void>(resolve => { releaseModule = resolve; });
+  await page.route(modulePath, async route => {
+    await moduleUnblocked;
+    await route.continue();
+  });
+  const input = page.getByRole('textbox', { name: 'Message Netclaw' });
+  try {
+    await page.goto('/auth/development');
+    await page.goto('/incidents/ux-chat');
+    await expect(page.getByTestId('app-main-content')).toHaveAttribute('data-interactive', 'true');
+    await Promise.all([
+      page.waitForRequest(modulePath),
+      page.getByRole('tab', { name: 'AI Assistant', exact: true }).click()
+    ]);
+    await expect(page.getByTestId('ai-assistant-response')).toBeVisible();
+    await expect(input).toBeDisabled();
+  } finally {
+    releaseModule();
+  }
+  await expect(input).toBeEnabled();
+  await input.fill('A draft ready to edit');
+  await input.press('Alt+Enter');
+  await expect(input).toHaveValue('A draft ready to edit\n');
+  expect((await (await request.get(`${fixture}/fixture/chat-counts`)).json()).sends).toBe(0);
+});
+
 test('coarse pointer with physical keys, IME, repetition, and whitespace never cause duplicate sends', async ({ browser, request }) => {
   const context = await browser.newContext({ hasTouch: true, viewport: { width: 390, height: 900 }, ignoreHTTPSErrors: true });
   const page = await context.newPage();

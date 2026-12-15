@@ -57,7 +57,7 @@ def send(args: argparse.Namespace) -> None:
             f'<p>{html.escape(args.body)}</p><img src="cid:fixture-inline">', subtype="html"
         )
         message.get_payload()[1].add_related(
-            base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lXcAAAAASUVORK5CYII="),
+            base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII="),
             maintype="image", subtype="png", cid="<fixture-inline>", filename="fixture-inline.png"
         )
         message.add_attachment(

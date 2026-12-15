@@ -53,6 +53,8 @@ public sealed partial class HelpdeskTools
 
         var values = OperatorRequestSchemas.Normalize(adapter, request);
         var identifiers = McpRequestSchemas.Identifiers(adapter.Path).Distinct(StringComparer.Ordinal).ToArray();
+        if (identifiers.Contains("requestId", StringComparer.Ordinal) &&
+            RequestIdentifierDiagnostic(values["requestId"]?.ToString()) is { } diagnostic) return diagnostic;
         var path = adapter.Path;
         foreach (var name in identifiers) path = path.Replace("{" + name + "}", Uri.EscapeDataString(values[name]!.ToString()), StringComparison.Ordinal);
         // Only compile-time query names are emitted. Body and route identifiers never become query parameters.

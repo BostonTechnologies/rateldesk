@@ -650,6 +650,7 @@ public sealed partial class AiAssistantChatSessionManager(IServiceScopeFactory s
                     AiAssistantChatStore.RecordTransportActivity(conversation, Now);
                 }
                 var replyPersisted = false;
+                ChatTurnCompletion? completedTurn = null;
                 if (type is "text" or "buffer_flush")
                 {
                     var text = output.Text ?? owner.Draft.ToString();
@@ -661,6 +662,7 @@ public sealed partial class AiAssistantChatSessionManager(IServiceScopeFactory s
                         {
                             AppendReply(db, conversation, owner, text);
                             replyPersisted = true;
+                            owner.HasFinalText = type == "text";
                         }
                     }
                     if (type == "buffer_flush") owner.HasFinalText = false;
@@ -668,7 +670,8 @@ public sealed partial class AiAssistantChatSessionManager(IServiceScopeFactory s
                 }
                 else if (type == "turn_completed")
                 {
-                    if (!await CompleteNativeTurnAsync(db, conversation, owner, output, stopping))
+                    completedTurn = await CompleteNativeTurnAsync(db, conversation, owner, output, stopping);
+                    if (completedTurn is null)
                     {
                         await tx.CommitAsync(stopping);
                         continue;
@@ -751,17 +754,9 @@ public sealed partial class AiAssistantChatSessionManager(IServiceScopeFactory s
                     owner.FirstMeaningfulObserved = true;
                     ObserveLifecycle("first_meaningful_frame_persisted", conversation, owner);
                 }
-                if (type == "turn_completed")
+                if (completedTurn is not null)
                 {
-                    ObserveLifecycle(stoppedObservation ? "late_terminal_persisted" : "terminal_persisted", conversation, owner,
-                        owner.Continuation?.TurnOutcome ?? "unknown");
-                    if (owner.Continuation?.SourceReminderId is { } fireKey)
-                        ObserveLifecycle(owner.HasFinalText && owner.Continuation is { TurnOutcome: "completed", QuietEnd: false }
-                            ? "scheduled_report_persisted" : "scheduled_report_unconfirmed", conversation, owner, nativeCorrelation: fireKey);
-                    if (HasPendingReports(owner.Continuation))
-                        ObserveLifecycle("scheduled_report_pending", conversation, owner, "signalr_live");
-                    else if (owner.Continuation?.ScheduledWorkUnconfirmed == true)
-                        ObserveLifecycle("scheduled_observation_ended", conversation, owner, "unconfirmed");
+                    ObservePersistedTurn(conversation, owner, completedTurn, stoppedObservation);
                     ResetTurnBuffers(owner);
                 }
                 else if (replyPersisted && !owner.FirstReplyObserved)
@@ -1073,7 +1068,11 @@ public sealed partial class AiAssistantChatSessionManager(IServiceScopeFactory s
                         }
                         await tx.CommitAsync(ct);
                         live.AdvanceSequence(current.LastSequence);
-                        if (announce) feed.Publish(new(id, null));
+                        if (announce)
+                        {
+                            ObserveLifecycle("provider_observation", current, live, "connected_quiet");
+                            feed.Publish(new(id, null));
+                        }
                         continue;
                     }
                     current.State = ChatState.DeliveryUnknown;
@@ -1082,6 +1081,9 @@ public sealed partial class AiAssistantChatSessionManager(IServiceScopeFactory s
                     transitioned = true;
                 }
                 await tx.CommitAsync(ct);
+                if (transitioned)
+                    ChatTelemetry.Record("provider_observation", "delivery_unknown",
+                        current.TurnStartedAtUtc is { } accepted ? (Now - accepted).TotalSeconds : null);
             }
             if (!transitioned) continue;
             feed.Publish(new(id, null));
