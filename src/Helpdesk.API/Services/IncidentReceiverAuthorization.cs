@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Helpdesk.API.Services;
 
-public enum IncidentReceiverOperation { Create, ReadReceipt, ValidateTarget, ReadPresentation, CreateQueued, ReadQueuedReceipt }
+public enum IncidentReceiverOperation { Create, ReadReceipt, ValidateTarget, ReadPresentation, CreateQueued, ReadQueuedReceipt, AuthoredReport }
 public sealed record AuthorizedIncidentSource(IncidentReceiverSource Source, Customer Customer, Organization Organization);
 
 /// <summary>Resolves current, explicitly approved receiver membership without granting a machine human authority.</summary>
@@ -39,6 +39,7 @@ public sealed class IncidentReceiverAuthorization(HelpdeskDbContext db, RatelDes
                 IncidentReceiverOperation.ReadReceipt or IncidentReceiverOperation.ReadQueuedReceipt => ServiceIdentityScopes.IncidentReceipts,
                 IncidentReceiverOperation.ValidateTarget => ServiceIdentityScopes.IncidentTargets,
                 IncidentReceiverOperation.ReadPresentation => ServiceIdentityScopes.IncidentTemplates,
+                IncidentReceiverOperation.AuthoredReport => ServiceIdentityScopes.AuthoredReports,
                 _ => throw new ArgumentOutOfRangeException(nameof(operation))
             };
             var registration = await services.ResolvePrincipalAsync(principal, scope, ct);
@@ -59,7 +60,7 @@ public sealed class IncidentReceiverAuthorization(HelpdeskDbContext db, RatelDes
             if (!customers.Contains(serviceSource.CustomerId, StringComparer.Ordinal)) return null;
             return await ResolveEnabledMappingAsync(serviceSource, ct);
         }
-        if (operation is IncidentReceiverOperation.CreateQueued or IncidentReceiverOperation.ReadQueuedReceipt ||
+        if (operation is IncidentReceiverOperation.CreateQueued or IncidentReceiverOperation.ReadQueuedReceipt or IncidentReceiverOperation.AuthoredReport ||
             principal.Identity?.IsAuthenticated != true || principal.FindFirstValue("auth_mode") != "integration" ||
             !Guid.TryParseExact(principal.FindFirstValue("integration_credential_id"), "N", out var id)) return null;
         var credential = await identity.IntegrationCredentials.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, ct);

@@ -77,10 +77,12 @@ public sealed class PairingConnectionsPageTests
         Assert.DoesNotContain("I accept", html);
         var draft = ReadField<object>(view.Panel, "draft");
         Assert.False(Property<bool>(draft, "RunAutomation"));
+        Assert.False(Property<bool>(draft, "UseAuthoredReports"));
         await view.ChangeSelectionAsync("connection-netratel-tenant", "42");
         await view.ChangeSelectionAsync("connection-rateldesk-organization", "organization-7");
         SetProperty(draft, "Name", "  Office monitoring to support  ");
         SetProperty(draft, "CreateIncidents", incidents);
+        SetProperty(draft, "UseAuthoredReports", true);
         SetProperty(draft, "RunAutomation", automation);
         await view.InvokeAsync("OrganizationChanged", "organization-7");
         if (incidents) await view.ChangeSelectionAsync("connection-rateldesk-customer", "customer-9");
@@ -97,6 +99,7 @@ public sealed class PairingConnectionsPageTests
         Assert.Equal(incidents ? "customer-9" : null, mapping.RatelDeskCustomerId);
         Assert.Equal("Office monitoring to support", mapping.Name);
         Assert.Equal(incidents, mapping.CreateIncidents);
+        Assert.Equal(incidents, mapping.UseAuthoredReports);
         Assert.Equal(automation, mapping.RunAutomation);
         Assert.Equal(0, api.TestCount);
         html = await view.HtmlAsync();

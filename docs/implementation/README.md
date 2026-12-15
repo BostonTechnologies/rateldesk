@@ -3,6 +3,7 @@
 These documents retain dated plans, source pins and evidence. Current operator
 guidance is linked from the [documentation index](../README.md).
 
+- [#553 Incident report browser evidence](553-authored-reports.md)
 - [#547–#549 Workspace controls and browser comparisons](547-549-workspace-ux.md)
 - [#524–#526 Administration workspaces and browser evidence](524-526-administration-workspaces.md)
 - [#511 support group ticket queues acceptance](511-support-group-queues.md)

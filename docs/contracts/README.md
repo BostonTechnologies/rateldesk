@@ -20,6 +20,8 @@
   [checksums](rateldesk-incident-create.v1.SHA256SUMS)
 - [RatelDesk incident-create v2](rateldesk-incident-create.v2.md)
 - [RatelDesk incident-create v3 queue routing](rateldesk-incident-create.v3.md)
+- [RatelDesk incident-create v4 NetRatel-authored reports](rateldesk-incident-create.v4.md),
+  [schema](rateldesk-incident-create.v4.json) and [fixture](rateldesk-incident-create.v4.fixtures.json)
 
 These versioned contracts remain distinct from account-owned browser pairing.
 The current catalog revision `2026-11-29.support-group-email-v38` contains 400 operations

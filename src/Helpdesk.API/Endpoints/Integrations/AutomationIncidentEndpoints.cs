@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 using AutomationTrace;
 using AutomationTrace.Contracts;
 using Helpdesk.API.Services;
@@ -20,6 +21,7 @@ public static class AutomationIncidentEndpoints
                 return IncidentReceiverContract.Problem(400, "invalid-source-header");
             return await next(context);
         });
+        group.MapAuthoredIncidentEndpoints();
         group.MapPost("/incidents", async (HttpContext http, CancellationToken ct) =>
         {
             if (!IncidentReceiverContract.TrySource(http.Request.Headers, out var source) ||
@@ -34,13 +36,14 @@ public static class AutomationIncidentEndpoints
             return await IncidentReceiver.ExecuteCreateAsync(http.RequestServices, http.User, source, key, dto, http, ct, body);
         });
         group.MapGet("/incident-templates", async (HttpContext http, IIncidentReceiverAuthorization authorization,
-            InternalIncidentTemplateService templates, string? contextVersion, bool? primaryMessage, CancellationToken ct) =>
+            InternalIncidentTemplateService templates, string? contextVersion, bool? primaryMessage, bool? evidenceSummary, CancellationToken ct) =>
         {
             IncidentReceiverContract.TrySource(http.Request.Headers, out var source);
             var approved = await authorization.ResolveAsync(http.User, source, IncidentReceiverOperation.ReadPresentation, ct);
             return approved is null ? IncidentReceiverContract.Problem(403, "incident-template-access-denied") :
                 Results.Ok(await templates.CatalogueAsync(approved.Organization.Id, ct,
-                    typedAlerts: contextVersion == AutomationTraceContract.AlertContextVersion, primaryMessage: primaryMessage == true));
+                    typedAlerts: contextVersion == AutomationTraceContract.AlertContextVersion, primaryMessage: primaryMessage == true,
+                    evidenceSummary: evidenceSummary == true));
         });
         group.MapPost("/incident-templates/preview", async (HttpContext http, IIncidentReceiverAuthorization authorization,
             InternalIncidentTemplateService templates, IncidentOriginValidator origins, CancellationToken ct) =>
@@ -61,7 +64,8 @@ public static class AutomationIncidentEndpoints
             { return IncidentReceiverContract.Problem(422, "incident-presentation-rejected"); }
         });
     }
-    public static async Task<T?> ReadAsync<T>(HttpRequest request, CancellationToken ct) where T : class
+    public static async Task<T?> ReadAsync<T>(HttpRequest request, CancellationToken ct,
+        JsonTypeInfo<T>? typeInfo = null) where T : class
     {
         if (!request.HasJsonContentType() || request.ContentLength > IncidentReceiverContract.MaximumBodyBytes) return null;
         using var stream = new MemoryStream(); var buffer = new byte[8192];
@@ -74,7 +78,8 @@ public static class AutomationIncidentEndpoints
         try
         {
             using var parsed = JsonDocument.Parse(stream.ToArray(), new JsonDocumentOptions { MaxDepth = 24 });
-            return AutomationTraceValidation.NoDuplicateMembers(parsed.RootElement) ? parsed.Deserialize<T>(AutomationTraceValidation.Json) : null;
+            if (!AutomationTraceValidation.NoDuplicateMembers(parsed.RootElement)) return null;
+            return typeInfo is null ? parsed.Deserialize<T>(AutomationTraceValidation.Json) : parsed.Deserialize(typeInfo);
         }
         catch (JsonException) { return null; }
     }

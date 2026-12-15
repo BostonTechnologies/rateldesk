@@ -53,7 +53,7 @@ public static class RatelDeskOpenApiCatalog
         new("MCP Gateway", "Automation & Integrations", "Paired MCP credential delegation."),
         new("NetRatel Incident Receiver", "Automation & Integrations", "Authenticated incident-create capability, target validation and immutable receipt reconciliation."),
         new("NetRatel Queue Routing", "Automation & Integrations", "Paired incident queue discovery, assignment and receipt reconciliation."),
-        new("Automation Incident Presentation", "Automation & Integrations", "Negotiated v2 incident acceptance and read-only scoped presentation catalogue/preview."),
+        new("Automation Incident Presentation", "Automation & Integrations", "Negotiated incident acceptance, scoped report catalogues and customer and staff previews."),
         new("Internal Incident Templates", "Automation & Integrations", "Organization-scoped internal report drafts, preview, immutable publication and retirement."),
         new("Automation Reports", "Ticketing", "Staff-only accepted automation reports visible from their incident or source request."),
         new("Ticket Relations", "Ticketing", "Permission-filtered reciprocal neutral links across supported ticket types."),
@@ -258,6 +258,8 @@ public static class RatelDeskOpenApiCatalog
 
         operation.Security = policies switch
         {
+            _ when description.RelativePath?.StartsWith("api/v1/integrations/netratel/authored-", StringComparison.Ordinal) == true =>
+                Requirements(document, ServiceIdentityScheme),
             _ when tag == "NetRatel Queue Routing" => Requirements(document, ServiceIdentityScheme),
             _ when tag == "NetRatel Incident Receiver" => Requirements(document, IntegrationCredentialScheme, ServiceIdentityScheme),
             // Policy management additionally rejects machine principals in its endpoint filter.

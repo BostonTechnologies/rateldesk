@@ -27,6 +27,8 @@ public sealed record PairingMapping(string Id, string PairId, string Name, strin
 {
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool UseIncidentTemplates { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool UseAuthoredReports { get; init; }
 }
 public sealed record PairingBusinessCredential(string ClientId, string ClientSecret, string TokenEndpoint,
     string Audience, string Issuer, string[] Scopes, string? SourceInstanceId, string? SourceNamespaceId);

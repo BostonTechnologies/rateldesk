@@ -412,6 +412,13 @@ public class OpenApiAndVersionEndpointsTests : IClassFixture<WebApplicationFacto
             Assert.Equal("NetRatel Queue Routing", Assert.Single(documented.GetProperty("tags").EnumerateArray()).GetString());
             Assert.Equal(["ServiceIdentity"], SecuritySchemes(document, path, method));
         }
+        foreach (var (operation, method) in new[] { ("authored-capabilities", "get"), ("authored-preview", "post"), ("authored-incidents", "post") })
+        {
+            var path = $"/api/v1/integrations/netratel/{operation}";
+            var documented = paths.GetProperty(path).GetProperty(method);
+            Assert.Equal("Automation Incident Presentation", Assert.Single(documented.GetProperty("tags").EnumerateArray()).GetString());
+            Assert.Equal(["ServiceIdentity"], SecuritySchemes(document, path, method));
+        }
         Assert.Empty(SecuritySchemes(document, "/connect/token", "post"));
         Assert.Empty(SecuritySchemes(document, "/api/pairing/v1/metadata", "get"));
         Assert.Empty(SecuritySchemes(document, "/api/pairing/v1/exchange", "post"));

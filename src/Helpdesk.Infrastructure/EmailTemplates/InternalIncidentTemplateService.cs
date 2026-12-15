@@ -72,7 +72,7 @@ public sealed partial class InternalIncidentTemplateService(HelpdeskDbContext db
             Reference("draft-preview", 1, draft.SubjectTemplate, html, layout, draft.SourceKinds.ToArray()));
     }
     public async Task<IReadOnlyList<IncidentTemplateCatalogueItem>> CatalogueAsync(string org, CancellationToken ct,
-        bool typedAlerts = false, bool primaryMessage = false)
+        bool typedAlerts = false, bool primaryMessage = false, bool evidenceSummary = false)
     {
         var result = Defaults().Select(x => new IncidentTemplateCatalogueItem(x.Id, x.Name, null, Purpose, x.Sources,
             Reference(x.Id, 1, DefaultSubject, DefaultHtml, "", x.Sources, x.Id == "system-standard" ? "standard" : "template"), false, false)).ToList();
@@ -81,7 +81,11 @@ public sealed partial class InternalIncidentTemplateService(HelpdeskDbContext db
             foreach (var report in SourceReports)
             {
                 if (primaryMessage && report.Schema == AutomationTraceContract.AlertContextVersion)
+                {
+                    if (evidenceSummary)
+                        result.Add(new(report.Id, report.Name, null, Purpose, report.Sources, EvidenceReference(report), false, false));
                     result.Add(new(report.Id, report.Name, null, Purpose, report.Sources, report.ActionablePresentation, false, false));
+                }
                 result.Add(new(report.Id, report.Name, null, Purpose, report.Sources, report.Presentation, false, false));
             }
         }
@@ -105,6 +109,13 @@ public sealed partial class InternalIncidentTemplateService(HelpdeskDbContext db
             throw new ArgumentException("invalid-presentation-context");
         if (SourceReports.FirstOrDefault(report => report.Id == input.Presentation.TemplateId) is { } source)
         {
+            if (source.Schema == AutomationTraceContract.AlertContextVersion && input.Presentation == EvidenceReference(source))
+            {
+                if (!source.Sources.Contains(input.Context.SourceKind) ||
+                    input.Context.AlertSource is null && input.Context.Links.Any(link => link.Kind != "flow-run"))
+                    throw new ArgumentException("presentation-revision-incompatible");
+                return RenderEvidence(input, validatedLinks);
+            }
             var actionable = source.Schema == AutomationTraceContract.AlertContextVersion &&
                 input.Presentation == source.ActionablePresentation;
             if (!source.Sources.Contains(input.Context.SourceKind) || !actionable && input.Presentation != source.Presentation)
